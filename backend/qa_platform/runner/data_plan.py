@@ -19,6 +19,7 @@ OPS = {"eq", "ne", "in", "is_null", "range"}
 ROW_LIMIT = 50
 PAGE_BLOCK = "数据库只能查询，未做页面铺垫"
 SQL_BLOCK = "数据库只能查询，不能改数"
+HARVEST_VALUE = "使用库里已有数据"
 _UNSAFE = ("\\", "\n", "\r", "\x00")
 
 
@@ -150,13 +151,13 @@ def validate_data_plan(
         if not isinstance(blockers, list) or any(not isinstance(text, str) or not text.strip() for text in blockers):
             errors.append(f"数据计划「{label}」的 blockers 必须是字符串数组")
             blockers = []
-        errors.extend(_need_errors(
-            label, item.get("needs", []),
-            requirement=requirement, material_files=material_files, index_paths=paths,
-        ))
         table_item = evidence in TABLE_EVIDENCE
         where = item.get("where", [])
         if not table_item:
+            errors.extend(_need_errors(
+                label, item.get("needs", []),
+                requirement=requirement, material_files=material_files, index_paths=paths,
+            ))
             if where:
                 errors.append(f"数据计划「{label}」不查表，不要写 where")
             if item.get("check_id"):
@@ -176,6 +177,14 @@ def validate_data_plan(
             seen_checks.add(check_id)
             if table and check.get("table") != table:
                 errors.append(f"数据计划「{label}」的 table 要和检查「{check_id}」一致")
+        _adopt_traceable_source(
+            item, check if isinstance(check, dict) else None,
+            requirement=requirement, material_files=material_files, index_paths=paths,
+        )
+        errors.extend(_need_errors(
+            label, item.get("needs", []),
+            requirement=requirement, material_files=material_files, index_paths=paths,
+        ))
         if prepare in {"reuse", "none"}:
             if not isinstance(where, list) or not where:
                 errors.append(f"数据计划「{label}」查表要写 where")
@@ -192,6 +201,7 @@ def validate_data_plan(
             errors.append(f"数据计划「{label}」要写 database")
         if isinstance(where, list):
             live = known_columns.get(table) if table else None
+            harvest = purpose == "require" and prepare in {"reuse", "none"}
             for clause in where:
                 errors.extend(_where_errors(
                     label, clause,
@@ -200,6 +210,7 @@ def validate_data_plan(
                     requirement=requirement,
                     material_files=material_files,
                     index_paths=paths,
+                    harvest=harvest,
                 ))
     for case in doc.get("cases") or []:
         if not isinstance(case, dict):
@@ -240,7 +251,7 @@ def compile_select(item: dict, check: dict | None, *, table: str, columns: list[
             raise ValueError(f"数据计划「{_id(item)}」的运算符只能是 eq、ne、in、is_null、range")
         if column not in selected:
             selected.append(column)
-        where_sql.append(_clause_sql(item, column, op, clause.get("value")))
+        where_sql.append(_clause_sql(item, column, op, clause))
     for extra in _check_columns(check):
         if extra in known and extra not in selected:
             selected.append(extra)
@@ -499,7 +510,7 @@ def _need_errors(label: str, needs, *, requirement: str, material_files, index_p
     return errors
 
 
-def _where_errors(label, clause, *, table: str, live, requirement, material_files, index_paths) -> list[str]:
+def _where_errors(label, clause, *, table: str, live, requirement, material_files, index_paths, harvest: bool = False) -> list[str]:
     if not isinstance(clause, dict):
         return [f"数据计划「{label}」的 where 必须是对象"]
     errors = []
@@ -511,7 +522,7 @@ def _where_errors(label, clause, *, table: str, live, requirement, material_file
     if op not in OPS:
         errors.append(f"数据计划「{label}」的运算符只能是 eq、ne、in、is_null、range")
     elif column:
-        errors.extend(_value_errors(label, column, op, clause.get("value"), clause))
+        errors.extend(_value_errors(label, column, op, clause.get("value"), clause, harvest=harvest))
     if column and isinstance(live, set) and column not in live:
         shown = table or "该表"
         errors.append(f"数据计划「{label}」的列 {column} 不在表 {shown} 里")
@@ -525,7 +536,9 @@ def _where_errors(label, clause, *, table: str, live, requirement, material_file
     return errors
 
 
-def _value_errors(label: str, column: str, op: str, value, clause: dict) -> list[str]:
+def _value_errors(label: str, column: str, op: str, value, clause: dict, *, harvest: bool = False) -> list[str]:
+    if harvest and _harvest_clause(op, value, clause):
+        return []
     if op == "is_null":
         if "value" in clause and value is not None:
             return [f"数据计划「{label}」的条件 {column} 不要写值"]
@@ -555,6 +568,71 @@ def _value_errors(label: str, column: str, op: str, value, clause: dict) -> list
             return [f"数据计划「{label}」的条件 {column} 要有字符串值"]
         return [f"数据计划「{label}」的条件值不能包含反斜杠或换行"]
     return []
+
+
+def _harvests(item: dict) -> bool:
+    return item.get("purpose") == "require" and item.get("prepare") in {"reuse", "none"}
+
+
+def _harvest_clause(op: str, value, clause: dict) -> bool:
+    """没有具体单号时，只要求这一列有值。expect_absent、ne、range 仍要真值。"""
+    if not isinstance(clause, dict):
+        return False
+    if op == "eq":
+        return "value" not in clause or value in (None, "", HARVEST_VALUE)
+    if op == "in":
+        return "value" not in clause or value in (None, "", []) or value == [HARVEST_VALUE]
+    return False
+
+
+def _usable_line(check, *, requirement: str, material_files, index_paths: set[str]) -> str:
+    if not isinstance(check, dict):
+        return ""
+    source = check.get("source")
+    if not isinstance(source, str) or SOURCE_LINE.fullmatch(source) is None:
+        return ""
+    if _source_errors(
+        "来源", source,
+        requirement=requirement, material_files=material_files, index_paths=index_paths,
+    ):
+        return ""
+    return source
+
+
+def _should_adopt(source, *, requirement: str, material_files, index_paths: set[str]) -> bool:
+    """需求原句不在正文里，或 path 对不上本次材料时，改用检查上已经对上的行。"""
+    if not isinstance(source, str) or not source.strip():
+        return False
+    if source.startswith("requirement:"):
+        quote = source[len("requirement:"):].strip()
+        return not quote or quote not in (requirement or "")
+    if SOURCE_LINE.fullmatch(source) is None:
+        return False
+    problems = _source_errors(
+        "来源", source,
+        requirement=requirement, material_files=material_files, index_paths=index_paths,
+    )
+    return any("不在本次材料里" in item for item in problems)
+
+
+def _adopt_traceable_source(item: dict, check, *, requirement: str, material_files, index_paths: set[str]) -> None:
+    fallback = _usable_line(
+        check, requirement=requirement, material_files=material_files, index_paths=index_paths,
+    )
+    if not fallback:
+        return
+    for key in ("where", "needs"):
+        entries = item.get(key)
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("source") == fallback:
+                continue
+            if _should_adopt(
+                entry.get("source"),
+                requirement=requirement, material_files=material_files, index_paths=index_paths,
+            ):
+                entry["source"] = fallback
 
 
 def _source_errors(label: str, source, *, requirement: str, material_files, index_paths: set[str]) -> list[str]:
@@ -592,8 +670,11 @@ def _check_columns(check: dict | None) -> list[str]:
     return columns
 
 
-def _clause_sql(item: dict, column: str, op: str, value) -> str:
+def _clause_sql(item: dict, column: str, op: str, clause: dict) -> str:
+    value = clause.get("value") if isinstance(clause, dict) else None
     quoted = f"`{column}`"
+    if isinstance(clause, dict) and _harvests(item) and _harvest_clause(op, value, clause):
+        return f"{quoted} IS NOT NULL AND {quoted} <> ''"
     if op == "eq":
         return f"{quoted} = {_literal(item, value)}"
     if op == "ne":
@@ -629,13 +710,16 @@ def _literal(item: dict, value) -> str:
 
 def _where_text(item: dict) -> str:
     parts = []
+    harvest = _harvests(item)
     for clause in item.get("where") or []:
         if not isinstance(clause, dict):
             continue
         column = str(clause.get("column") or "")
         op = clause.get("op")
         value = clause.get("value")
-        if op == "eq":
+        if harvest and _harvest_clause(op, value, clause):
+            parts.append(f"{column} 有值")
+        elif op == "eq":
             parts.append(f"{column} = 「{value}」")
         elif op == "ne":
             parts.append(f"{column} <> 「{value}」")

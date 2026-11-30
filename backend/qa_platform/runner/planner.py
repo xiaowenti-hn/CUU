@@ -8,7 +8,7 @@ import uuid
 import urllib.error
 import urllib.request
 
-from qa_platform.runner.data_plan import case_omits_check, has_data_plan, validate_data_plan
+from qa_platform.runner.data_plan import HARVEST_VALUE, case_omits_check, has_data_plan, validate_data_plan
 from qa_platform.runner.preflight import note, record
 from qa_platform.store import read_state, review_digest, timestamp, write_json
 
@@ -34,12 +34,13 @@ checks 只为事后查表。table 必须使用 live_tables 中的真实表名。
 pages 里和截图落在同一条 route 上的每一行，仍然各写一条用例，start 写成「外层页面 - 页签」。这一行有 table 时 evidence 写 table，checks 照抄该行的 source 和 table，用例保留 check_id 和 pk_columns，大小写与 check.pk 一致。这些页签不要写进 open。
 evidence 只写这条真正的证据：page、api、task、message、file、table、external。只有这条验收不查表时，才省略 check_id 和 pk_columns。
 purpose 写 require（至少要有命中）或 expect_absent（确认没有命中）。prepare 先写 reuse。不能铺页面、不能改数；做不到就写 none，缺什么写进 blockers。有 blockers 的不要写可执行步骤。
-where.source 和 needs.source 写 requirement:需求原句 或 path:line。where.column 用该表 columns 里的列名，大小写照抄。条件只来自这份需求和代码。不要猜，不要把没跑的写成通过。
+有表时 where 写要查的列。column 用该表 columns 里的列名，大小写照抄。需求正文里没有具体单号时，value 写「使用库里已有数据」，程序会取这一列已有的非空值。不要编需求里没有的单号，不要写空 value。
+where.source 和 needs.source 照抄这一行 pages 的 source，写成 path:line，并和 checks.source 相同。示例里的行号只说明格式，必须换成 pages 这一行的 source。只有需求正文里连续出现的原句才写 requirement:。正文里有「交易号」才可以写 requirement:交易号。不要写 requirement:需求原句，也不要把句子改写成正文里没有的话。条件只来自这份需求和代码。不要猜，不要把没跑的写成通过。
 open 里每一项都要有 decision，值必须是空字符串。
 
 照这个形状填，没有的数组写 []。有表的页签用这个形状：
-{"ui":{"seed_object_count":0,"pages":[{"title_text":"","path":""}],"surfaces":[]},"data_plan":{"acceptances":[{"id":"A1","expect":""}],"items":[{"id":"D1","acceptance_id":"A1","evidence":"table","purpose":"require","prepare":"reuse","table":"","check_id":"K1","where":[{"column":"","op":"eq","value":"","source":"requirement:需求原句"}],"needs":[],"blockers":[]}]},"cases":[{"id":"","acceptance_id":"A1","data_plan_id":"D1","title":"","goal":"","start":"","expect_text":["结果条数"],"check_id":"K1","pk_columns":[],"steps":[{"phase":"test","action":"type","role":"textbox","name":"","locator_status":"ready","value":"使用库里已有数据"}]}],"checks":[{"id":"K1","kind":"table","table":"","pk":[],"state_field":"","source":""}],"open":[],"source":{"commits":[],"files":[]}}
-不查表的验收才把 evidence 写成 page，并且不要写 check_id、pk_columns。
+{"ui":{"seed_object_count":0,"pages":[{"title_text":"","path":""}],"surfaces":[]},"data_plan":{"acceptances":[{"id":"A1","expect":""}],"items":[{"id":"D1","acceptance_id":"A1","evidence":"table","purpose":"require","prepare":"reuse","table":"","check_id":"K1","where":[{"column":"","op":"eq","value":"使用库里已有数据","source":"Controller.java:42"}],"needs":[],"blockers":[]}]},"cases":[{"id":"","acceptance_id":"A1","data_plan_id":"D1","title":"","goal":"","start":"","expect_text":["结果条数"],"check_id":"K1","pk_columns":[],"steps":[{"phase":"test","action":"type","role":"textbox","name":"","locator_status":"ready","value":"使用库里已有数据"}]}],"checks":[{"id":"K1","kind":"table","table":"","pk":[],"state_field":"","source":""}],"open":[],"source":{"commits":[],"files":[]}}
+不查表的验收才把 evidence 写成 page，并且不要写 check_id、pk_columns。where.source 的示例行号必须换成 pages 这一行的 source。
 """
 
 
@@ -528,6 +529,491 @@ def _binding_errors(doc, ui, cases, check_by_id, page_index) -> list[str]:
     return errors
 
 
+def _next_id(used: set[str], prefix: str) -> str:
+    number = 1
+    while f"{prefix}{number}" in used:
+        number += 1
+    return f"{prefix}{number}"
+
+
+def _listed_columns(table: str, table_columns) -> list[str]:
+    if not isinstance(table_columns, dict) or not isinstance(table, str):
+        return []
+    raw = table_columns.get(table)
+    if isinstance(raw, set):
+        raw = sorted(raw)
+    if not isinstance(raw, (list, tuple)):
+        return []
+    return [item for item in raw if isinstance(item, str) and IDENT.fullmatch(item)]
+
+
+def _used_scope_tabs(cases, title: str, known: list[str], scope: dict) -> set[str]:
+    used: set[str] = set()
+    for case in cases or []:
+        if not isinstance(case, dict):
+            continue
+        parts = _start_parts(str(case.get("start") or ""), title, known)
+        if len(parts) == 2 and parts[1] in scope:
+            used.add(parts[1])
+    return used
+
+
+def _sibling_on_page(cases, title: str, known: list[str], scope: dict) -> tuple[dict | None, str]:
+    for case in cases or []:
+        if not isinstance(case, dict):
+            continue
+        parts = _start_parts(str(case.get("start") or ""), title, known)
+        if len(parts) == 2 and parts[1] in scope:
+            return case, parts[1]
+    return None, ""
+
+
+def _rewrite_tab(text: str, old: str, new: str) -> str:
+    cleaned = text.strip() if isinstance(text, str) else ""
+    if not old or old == new:
+        return cleaned
+    if cleaned == old:
+        return new
+    for mark in (" - ", " — ", " － ", "-", "—", "－"):
+        suffix = f"{mark}{old}"
+        if cleaned.endswith(suffix):
+            return cleaned[: -len(suffix)] + f"{mark}{new}"
+    return cleaned
+
+
+def _column_pair(table: str, table_columns, sibling_check: dict | None) -> tuple[list[str], str]:
+    live = _listed_columns(table, table_columns)
+    if live:
+        return [live[0]], live[1] if len(live) > 1 else live[0]
+    if isinstance(sibling_check, dict):
+        pk = [
+            item for item in (sibling_check.get("pk") or [])
+            if isinstance(item, str) and IDENT.fullmatch(item)
+        ]
+        state = sibling_check.get("state_field")
+        if pk and isinstance(state, str) and IDENT.fullmatch(state):
+            return list(pk), state
+    return ["id"], "id"
+
+
+def _drop_open_tab(doc: dict, tab: str) -> None:
+    opens = doc.get("open")
+    if not isinstance(opens, list) or not tab:
+        return
+    doc["open"] = [
+        item for item in opens
+        if not (isinstance(item, dict) and tab in str(item.get("question") or ""))
+    ]
+
+
+def _click_tab(tab: str) -> dict:
+    return {
+        "phase": "test",
+        "action": "click",
+        "role": "button",
+        "name": tab,
+        "locator_status": "ready",
+    }
+
+
+def _ensure_tab_click(case: dict, tab: str) -> None:
+    steps = case.get("steps")
+    if not isinstance(steps, list):
+        case["steps"] = [_click_tab(tab)]
+        return
+    names = [
+        step.get("name").strip()
+        for step in steps
+        if isinstance(step, dict) and isinstance(step.get("name"), str) and step.get("name").strip()
+    ]
+    if tab not in names:
+        steps.insert(0, _click_tab(tab))
+
+
+def _usable_pk(case: dict, live: list[str]) -> list[str]:
+    columns = case.get("pk_columns")
+    if not isinstance(columns, list) or not columns:
+        return []
+    aligned = []
+    for column in columns:
+        if not isinstance(column, str):
+            return []
+        name = _align_name(column, live) if live else column
+        if IDENT.fullmatch(name) is None or (live and name not in live):
+            return []
+        aligned.append(name)
+    return aligned
+
+
+def _point_item(item, check: dict, table_columns) -> None:
+    """模型没写 checks 时，把这条数据计划对齐到索引上的表。"""
+    if not isinstance(item, dict) or item.get("evidence") not in {"table", "db"}:
+        return
+    item["table"] = check["table"]
+    item["check_id"] = check["id"]
+    live = _listed_columns(check["table"], table_columns)
+    where = item.get("where")
+    column = check["pk"][0]
+    if not isinstance(where, list) or not where:
+        item["where"] = [{
+            "column": column,
+            "op": "eq",
+            "value": HARVEST_VALUE,
+            "source": check["source"],
+        }]
+        return
+    for clause in where:
+        if not isinstance(clause, dict):
+            continue
+        original = clause.get("column")
+        name = _align_name(original, live) if isinstance(original, str) and live else original
+        if not isinstance(name, str) or (live and name not in live):
+            clause["column"] = column
+            if clause.get("op") == "eq":
+                clause["value"] = HARVEST_VALUE
+            elif clause.get("op") == "in":
+                clause["value"] = [HARVEST_VALUE]
+        else:
+            clause["column"] = name
+        if not isinstance(clause.get("source"), str) or not clause.get("source").strip():
+            clause["source"] = check["source"]
+
+
+def _ensure_index_checks(doc, page_index, table_columns) -> None:
+    """顶层 checks 没写时，按这一页索引给已有用例补上库检查。已有的检查不改。"""
+    if not isinstance(doc, dict) or not isinstance(page_index, list) or not page_index:
+        return
+    cases = doc.get("cases")
+    if not isinstance(cases, list):
+        return
+    ui = doc.get("ui") if isinstance(doc.get("ui"), dict) else {}
+    surfaces = ui.get("surfaces") if isinstance(ui.get("surfaces"), list) else []
+    names = [item.strip() for item in surfaces if isinstance(item, str) and item.strip()]
+    scope = _scope_tabs(page_index, names)
+    if not scope:
+        return
+    if "checks" not in doc:
+        doc["checks"] = []
+    checks = doc.get("checks")
+    if not isinstance(checks, list):
+        return
+    title = _page_title(ui)
+    known = list(dict.fromkeys([*names, *_index_rows(page_index)]))
+    by_id = {
+        check.get("id"): check
+        for check in checks
+        if isinstance(check, dict) and isinstance(check.get("id"), str) and check.get("id")
+    }
+    check_ids = set(by_id)
+    plan = doc.get("data_plan") if isinstance(doc.get("data_plan"), dict) else {}
+    items = {
+        item.get("id"): item
+        for item in (plan.get("items") or [])
+        if isinstance(item, dict) and isinstance(item.get("id"), str) and item.get("id")
+    }
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        if has_data_plan(doc) and case_omits_check(doc, case):
+            continue
+        parts = _start_parts(str(case.get("start") or ""), title, known)
+        if len(parts) != 2 or parts[1] not in scope:
+            continue
+        row = scope[parts[1]]
+        source = str(row.get("source") or "")
+        table = str(row.get("table") or "")
+        if SOURCE_LINE.fullmatch(source) is None or IDENT.fullmatch(table) is None:
+            continue
+        item = items.get(case.get("data_plan_id"))
+        check_id = case.get("check_id")
+        if not isinstance(check_id, str) or not check_id:
+            item_check = item.get("check_id") if isinstance(item, dict) else None
+            check_id = item_check if isinstance(item_check, str) and item_check else _next_id(check_ids, "K")
+            case["check_id"] = check_id
+        if check_id in by_id:
+            continue
+        live = _listed_columns(table, table_columns)
+        usable = _usable_pk(case, live)
+        if usable:
+            pk = usable
+            state = next((column for column in live if column not in pk), pk[0])
+        else:
+            pk, state = _column_pair(table, table_columns, None)
+            case["pk_columns"] = list(pk)
+        check = {
+            "id": check_id,
+            "kind": "table",
+            "table": table,
+            "pk": list(pk),
+            "state_field": state,
+            "source": source,
+        }
+        checks.append(check)
+        by_id[check_id] = check
+        check_ids.add(check_id)
+        if not case.get("pk_columns"):
+            case["pk_columns"] = list(pk)
+        _point_item(item, check, table_columns)
+
+
+def _complete_indexed_cases(doc, page_index, table_columns) -> None:
+    """同一条 route 上索引里有表、模型没写进用例的页签，按这一页已有页签补上。"""
+    if not isinstance(doc, dict) or not isinstance(page_index, list):
+        return
+    ui = doc.get("ui") if isinstance(doc.get("ui"), dict) else {}
+    surfaces = ui.get("surfaces") if isinstance(ui.get("surfaces"), list) else []
+    names = [item.strip() for item in surfaces if isinstance(item, str) and item.strip()]
+    scope = _scope_tabs(page_index, names)
+    cases = doc.get("cases")
+    checks = doc.get("checks")
+    if not scope or not isinstance(cases, list) or not isinstance(checks, list):
+        return
+    title = _page_title(ui)
+    known = list(dict.fromkeys([*names, *_index_rows(page_index)]))
+    missing = [tab for tab in scope if tab not in _used_scope_tabs(cases, title, known, scope)]
+    if not missing:
+        return
+    sibling, old_tab = _sibling_on_page(cases, title, known, scope)
+    sibling_check = None
+    if isinstance(sibling, dict):
+        for check in checks:
+            if isinstance(check, dict) and check.get("id") == sibling.get("check_id"):
+                sibling_check = check
+                break
+    plan = doc.get("data_plan") if isinstance(doc.get("data_plan"), dict) else None
+    items = plan.get("items") if isinstance(plan, dict) and isinstance(plan.get("items"), list) else None
+    acceptances = plan.get("acceptances") if isinstance(plan, dict) else None
+    acceptance_id = ""
+    if isinstance(sibling, dict) and isinstance(sibling.get("acceptance_id"), str):
+        acceptance_id = sibling["acceptance_id"]
+    elif isinstance(acceptances, list):
+        for item in acceptances:
+            if isinstance(item, dict) and isinstance(item.get("id"), str) and item.get("id"):
+                acceptance_id = item["id"]
+                break
+    sibling_item = None
+    if items is not None and isinstance(sibling, dict):
+        for item in items:
+            if isinstance(item, dict) and item.get("id") == sibling.get("data_plan_id"):
+                sibling_item = item
+                break
+    case_ids = {case.get("id") for case in cases if isinstance(case, dict) and isinstance(case.get("id"), str)}
+    check_ids = {check.get("id") for check in checks if isinstance(check, dict) and isinstance(check.get("id"), str)}
+    item_ids = {
+        item.get("id") for item in (items or [])
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    for tab in missing:
+        row = scope[tab]
+        source = str(row.get("source") or "")
+        table = str(row.get("table") or "")
+        if SOURCE_LINE.fullmatch(source) is None or IDENT.fullmatch(table) is None:
+            continue
+        check_id = _next_id(check_ids, "K")
+        check_ids.add(check_id)
+        pk, state = _column_pair(table, table_columns, sibling_check)
+        checks.append({
+            "id": check_id,
+            "kind": "table",
+            "table": table,
+            "pk": list(pk),
+            "state_field": state,
+            "source": source,
+        })
+        live = _listed_columns(table, table_columns)
+        column = pk[0]
+        if isinstance(sibling_item, dict):
+            for clause in sibling_item.get("where") or []:
+                if not isinstance(clause, dict) or not isinstance(clause.get("column"), str):
+                    continue
+                candidate = clause["column"]
+                if IDENT.fullmatch(candidate) and (not live or candidate in live):
+                    column = candidate
+                break
+        data_plan_id = ""
+        if items is not None and acceptance_id:
+            data_plan_id = _next_id(item_ids, "D")
+            item_ids.add(data_plan_id)
+            item = {
+                "id": data_plan_id,
+                "acceptance_id": acceptance_id,
+                "evidence": "table",
+                "purpose": "require",
+                "prepare": "reuse",
+                "table": table,
+                "check_id": check_id,
+                "where": [{
+                    "column": column,
+                    "op": "eq",
+                    "value": HARVEST_VALUE,
+                    "source": source,
+                }],
+                "needs": [],
+                "blockers": [],
+            }
+            if isinstance(sibling_item, dict) and isinstance(sibling_item.get("database"), str) and sibling_item.get("database"):
+                item["database"] = sibling_item["database"]
+            items.append(item)
+        case_id = _next_id(case_ids, "C")
+        case_ids.add(case_id)
+        if isinstance(sibling, dict):
+            case = json.loads(json.dumps(sibling))
+            case["id"] = case_id
+            case["title"] = tab
+            case["check_id"] = check_id
+            case["pk_columns"] = list(pk)
+            rewritten = _rewrite_tab(str(case.get("start") or ""), old_tab, tab)
+            case["start"] = rewritten if tab in rewritten else (f"{title} - {tab}" if title else tab)
+            goal = case.get("goal")
+            if isinstance(goal, str) and old_tab and old_tab in goal:
+                case["goal"] = goal.replace(old_tab, tab)
+            for step in case.get("steps") or []:
+                if isinstance(step, dict) and isinstance(step.get("name"), str) and step["name"].strip() == old_tab:
+                    step["name"] = tab
+            if acceptance_id:
+                case["acceptance_id"] = acceptance_id
+            if data_plan_id:
+                case["data_plan_id"] = data_plan_id
+            elif items is None:
+                case.pop("acceptance_id", None)
+                case.pop("data_plan_id", None)
+        else:
+            case = {
+                "id": case_id,
+                "title": tab,
+                "goal": "在这个页签上查询，看页面给出的结果。",
+                "start": f"{title} - {tab}" if title else tab,
+                "expect_text": ["结果条数"],
+                "check_id": check_id,
+                "pk_columns": list(pk),
+                "steps": [],
+            }
+            if acceptance_id:
+                case["acceptance_id"] = acceptance_id
+            if data_plan_id:
+                case["data_plan_id"] = data_plan_id
+        _ensure_tab_click(case, tab)
+        cases.append(case)
+        _drop_open_tab(doc, tab)
+
+
+def _item_for_check(template, check: dict, table_columns, item_ids: set[str], acceptance_id: str) -> dict:
+    if isinstance(template, dict):
+        item = json.loads(json.dumps(template))
+        evidence = item.get("evidence")
+        item["evidence"] = evidence if evidence in {"table", "db"} else "table"
+    else:
+        item = {
+            "evidence": "table",
+            "purpose": "require",
+            "prepare": "reuse",
+            "needs": [],
+            "blockers": [],
+            "where": [],
+        }
+    item["id"] = _next_id(item_ids, "D")
+    item["acceptance_id"] = acceptance_id
+    _point_item(item, check, table_columns)
+    return item
+
+
+def _relink_data_plan(doc, table_columns) -> None:
+    """多条用例共用一条数据计划、但检查不同时，按检查拆开。没有 data_plan_id 的补上。"""
+    if not has_data_plan(doc):
+        return
+    plan = doc.get("data_plan")
+    items = plan.get("items") if isinstance(plan, dict) else None
+    cases = doc.get("cases")
+    checks = doc.get("checks")
+    if not isinstance(items, list) or not isinstance(cases, list):
+        return
+    checks_by_id = {
+        check.get("id"): check
+        for check in (checks or [])
+        if isinstance(check, dict) and isinstance(check.get("id"), str) and check.get("id")
+    }
+    items_by_id: dict[str, dict] = {}
+    items_by_check: dict[str, dict] = {}
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item.get("id"):
+            continue
+        items_by_id[item["id"]] = item
+        check_id = item.get("check_id")
+        if item.get("evidence") in {"table", "db"} and isinstance(check_id, str) and check_id and check_id not in items_by_check:
+            items_by_check[check_id] = item
+    acceptances = plan.get("acceptances") if isinstance(plan.get("acceptances"), list) else []
+    acceptance_ids = {
+        item.get("id") for item in acceptances
+        if isinstance(item, dict) and isinstance(item.get("id"), str) and item.get("id")
+    }
+    default_acceptance = next(iter(acceptance_ids), "")
+    template = next((item for item in items if isinstance(item, dict) and item.get("evidence") in {"table", "db"}), None)
+    page_item = next((
+        item for item in items
+        if isinstance(item, dict) and item.get("evidence") not in {"table", "db", None, ""}
+    ), None)
+    item_ids = set(items_by_id)
+
+    def accept_for(case: dict, item: dict | None) -> str:
+        current = case.get("acceptance_id")
+        if isinstance(current, str) and current in acceptance_ids:
+            return current
+        if isinstance(item, dict) and isinstance(item.get("acceptance_id"), str) and item["acceptance_id"] in acceptance_ids:
+            return item["acceptance_id"]
+        return default_acceptance
+
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        check_id = case.get("check_id") if isinstance(case.get("check_id"), str) else ""
+        plan_id = case.get("data_plan_id") if isinstance(case.get("data_plan_id"), str) else ""
+        linked = items_by_id.get(plan_id)
+        if isinstance(linked, dict) and linked.get("evidence") not in {"table", "db"} and not check_id:
+            acceptance = accept_for(case, linked)
+            if acceptance:
+                case["acceptance_id"] = acceptance
+            continue
+        if check_id and check_id in items_by_check and (
+            not isinstance(linked, dict) or linked.get("check_id") != check_id
+        ):
+            chosen = items_by_check[check_id]
+            case["data_plan_id"] = chosen["id"]
+            acceptance = accept_for(case, chosen)
+            if acceptance:
+                case["acceptance_id"] = acceptance
+            continue
+        needs_own = (
+            check_id in checks_by_id
+            and (
+                not isinstance(linked, dict)
+                or (linked.get("evidence") in {"table", "db"} and linked.get("check_id") != check_id)
+            )
+        )
+        if needs_own:
+            acceptance = accept_for(case, linked if isinstance(linked, dict) else template)
+            if not acceptance:
+                continue
+            created = _item_for_check(
+                linked if isinstance(linked, dict) and linked.get("evidence") in {"table", "db"} else template,
+                checks_by_id[check_id],
+                table_columns,
+                item_ids,
+                acceptance,
+            )
+            items.append(created)
+            items_by_id[created["id"]] = created
+            items_by_check[check_id] = created
+            item_ids.add(created["id"])
+            case["data_plan_id"] = created["id"]
+            case["acceptance_id"] = acceptance
+            continue
+        if not isinstance(linked, dict) and not check_id and isinstance(page_item, dict):
+            case["data_plan_id"] = page_item["id"]
+            acceptance = accept_for(case, page_item)
+            if acceptance:
+                case["acceptance_id"] = acceptance
+
+
 def validate_plan(doc, *, allowed_commits=None, material_files=None,
                   allowed_databases=None, requirement: str = "", has_images: bool = False,
                   page_index=None, table_columns=None) -> list[str]:
@@ -536,6 +1022,9 @@ def validate_plan(doc, *, allowed_commits=None, material_files=None,
         return ["方案必须是 JSON 对象"]
     _fill_plan_defaults(doc)
     _align_column_case(doc, table_columns)
+    _ensure_index_checks(doc, page_index, table_columns)
+    _complete_indexed_cases(doc, page_index, table_columns)
+    _relink_data_plan(doc, table_columns)
     index_paths = _index_paths(page_index)
     for key in ("ui", "cases", "checks", "open", "source"):
         if key not in doc:

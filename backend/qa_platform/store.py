@@ -313,6 +313,66 @@ def run_status(path: Path, state: dict, executor) -> str:
     return "interrupted"
 
 
+CASE_COUNT_KEYS = ("waiting", "running", "passed", "failed", "blocked", "skipped", "paused")
+
+
+def run_updated_at(path: Path, state: dict) -> str:
+    events = state.get("events")
+    if isinstance(events, list):
+        for event in reversed(events):
+            if not isinstance(event, dict):
+                continue
+            stamp = event.get("time")
+            if isinstance(stamp, str) and stamp.strip():
+                return stamp
+    file = path / "state.json"
+    try:
+        moment = file.stat().st_mtime
+    except OSError:
+        return ""
+    return datetime.fromtimestamp(moment).astimezone().isoformat(timespec="seconds")
+
+
+def run_summary(path: Path, executor) -> dict:
+    """总览用的轻量记录。不带事件、确认单和需求正文。"""
+    state = read_state(path)
+    requirement = state.get("requirement") if isinstance(state.get("requirement"), dict) else None
+    counts = {key: 0 for key in CASE_COUNT_KEYS}
+    rows = case_rows(path)
+    for case in rows:
+        status = case.get("status") or "waiting"
+        if status in counts:
+            counts[status] += 1
+    return {
+        "id": state.get("id") or path.name,
+        "project_id": state.get("project_id") or "",
+        "status": run_status(path, state, executor),
+        "stage": state.get("stage") or "",
+        "stop_reason": state.get("stop_reason") or "",
+        "branch": state.get("branch") or "",
+        "updated_at": run_updated_at(path, state),
+        "requirement": None if requirement is None else {
+            "id": requirement.get("id") or "",
+            "title": requirement.get("title") or "",
+        },
+        "case_total": len(rows),
+        "case_counts": counts,
+    }
+
+
+def list_runs(var_dir: Path, executor) -> list[dict]:
+    root = var_dir / "runs"
+    if not root.is_dir() or root.is_symlink():
+        return []
+    found = []
+    for path in root.iterdir():
+        if path.is_symlink() or not path.is_dir() or not RUN_ID.fullmatch(path.name):
+            continue
+        found.append(run_summary(path, executor))
+    found.sort(key=lambda item: item.get("updated_at") or "", reverse=True)
+    return found
+
+
 def project_has_running(var_dir: Path, project_id: str, executor) -> bool:
     if executor.busy() and executor.project_id == project_id:
         return True

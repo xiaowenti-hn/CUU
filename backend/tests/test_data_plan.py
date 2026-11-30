@@ -3,6 +3,7 @@ import json
 import pytest
 
 from qa_platform.runner.data_plan import (
+    HARVEST_VALUE,
     PAGE_BLOCK,
     SQL_BLOCK,
     assess_items,
@@ -263,6 +264,106 @@ def test_page_case_with_check_id_is_rejected():
     doc["cases"][0]["check_id"] = "K1"
     errors = checked(doc)
     assert any("不要写 check_id" in item for item in errors)
+
+
+def test_missing_checks_are_rebuilt_from_the_page_index():
+    doc = mixed_plan()
+    doc["ui"]["pages"] = [{"title_text": "账单", "path": ""}]
+    doc["ui"]["surfaces"] = ["已有页签"]
+    doc["cases"] = [doc["cases"][1]]
+    doc["cases"][0]["start"] = "账单 - 已有页签"
+    doc["cases"][0]["check_id"] = "K9"
+    doc["cases"][0]["pk_columns"] = ["trade_id"]
+    doc["data_plan"]["items"][1]["check_id"] = "K9"
+    doc["data_plan"]["items"][1]["where"] = [{
+        "column": "not_a_column", "op": "eq", "value": "", "source": "",
+    }]
+    del doc["checks"]
+    pages = [{
+        "tab": "已有页签", "route": "/bill", "mapping": "/a", "class_name": "Bill",
+        "table": "bills", "source": f"{PATH}:12", "filters": [],
+    }]
+    errors = validate_plan(
+        doc,
+        allowed_commits=set(),
+        material_files={PATH},
+        allowed_databases=[DB],
+        requirement=REQUIREMENT,
+        has_images=True,
+        page_index=pages,
+        table_columns={"bills": ["trade_id", "id", "status"]},
+    )
+    assert errors == []
+    assert doc["checks"][0]["id"] == "K9"
+    assert doc["checks"][0]["table"] == "bills"
+    assert doc["checks"][0]["pk"] == ["trade_id"]
+    assert doc["checks"][0]["source"] == f"{PATH}:12"
+    assert doc["cases"][0]["pk_columns"] == ["trade_id"]
+    assert doc["data_plan"]["items"][1]["where"][0]["column"] == "trade_id"
+    assert doc["data_plan"]["items"][1]["where"][0]["source"] == f"{PATH}:12"
+
+
+def test_shared_data_plan_is_split_per_check():
+    doc = mixed_plan()
+    doc["data_plan"]["items"] = [table_item("D1", check_id="K1")]
+    doc["cases"] = []
+    doc["checks"] = []
+    tables = (
+        ("bills", "trade_id"),
+        ("other_bills", "shop_bill_id"),
+        ("third_bills", "third_id"),
+    )
+    for index, (table, column) in enumerate(tables, start=1):
+        check_id = f"K{index}"
+        doc["checks"].append({
+            "id": check_id,
+            "kind": "table",
+            "table": table,
+            "pk": [column],
+            "state_field": column,
+            "source": f"{PATH}:{index}",
+        })
+        body = case(f"C{index}", "D1", [click()], check_id)
+        body["pk_columns"] = [column]
+        if index == 3:
+            del body["data_plan_id"]
+        doc["cases"].append(body)
+    columns = {
+        "bills": ["trade_id", "id", "status"],
+        "other_bills": ["shop_bill_id", "status"],
+        "third_bills": ["third_id"],
+    }
+
+    def run():
+        return validate_plan(
+            doc,
+            allowed_commits=set(),
+            material_files={PATH},
+            allowed_databases=[DB],
+            requirement=REQUIREMENT,
+            table_columns=columns,
+        )
+
+    assert run() == []
+    linked = {row["id"]: row["data_plan_id"] for row in doc["cases"]}
+    assert linked["C1"] == "D1"
+    assert linked["C2"] != "D1"
+    assert linked["C3"] not in {"", "D1", linked["C2"]}
+    saved = {row["id"]: row for row in doc["data_plan"]["items"]}
+    assert saved[linked["C2"]]["check_id"] == "K2"
+    assert saved[linked["C2"]]["table"] == "other_bills"
+    assert saved[linked["C2"]]["where"][0]["column"] == "shop_bill_id"
+    assert saved[linked["C2"]]["where"][0]["value"] == HARVEST_VALUE
+    assert saved[linked["C3"]]["check_id"] == "K3"
+    count = len(doc["data_plan"]["items"])
+    assert run() == []
+    assert len(doc["data_plan"]["items"]) == count
+
+
+def test_missing_checks_without_an_index_still_fails():
+    doc = old_plan()
+    del doc["checks"]
+    assert any("缺少 checks" in item for item in checked(doc))
 
 
 def test_old_plan_still_requires_a_check():
@@ -565,3 +666,216 @@ def test_old_plan_still_enters_baseline(tmp_path, monkeypatch):
     assert main(["--out", str(run)]) == 2
     assert called["baseline"] == 1
     assert not (run / "baseline.json").exists()
+
+
+def _select(item: dict) -> str:
+    return compile_select(item, check(), table="bills", columns=["trade_id", "id", "status"])
+
+
+def test_reuse_without_a_concrete_value_harvests_existing_rows():
+    columns_source = "requirement:交易号可以查询"
+    for value in (HARVEST_VALUE, "", None):
+        doc = mixed_plan()
+        clause = {"column": "trade_id", "op": "eq", "source": columns_source}
+        if value is not None:
+            clause["value"] = value
+        doc["data_plan"]["items"][1]["where"] = [clause]
+        assert checked(doc) == []
+        sql = _select(doc["data_plan"]["items"][1])
+        assert "IS NOT NULL" in sql
+        assert "<> ''" in sql
+        assert HARVEST_VALUE not in sql
+        assert_read_only(sql)
+
+    doc = mixed_plan()
+    doc["data_plan"]["items"][1]["prepare"] = "none"
+    doc["data_plan"]["items"][1]["where"] = [{
+        "column": "trade_id", "op": "eq", "value": "", "source": columns_source,
+    }]
+    assert checked(doc) == []
+
+    for value in ([], [HARVEST_VALUE], ""):
+        doc = mixed_plan()
+        doc["data_plan"]["items"][1]["where"] = [{
+            "column": "trade_id", "op": "in", "value": value, "source": columns_source,
+        }]
+        assert checked(doc) == []
+        sql = _select(doc["data_plan"]["items"][1])
+        assert "IS NOT NULL" in sql
+        assert "IN (" not in sql
+        assert HARVEST_VALUE not in sql
+        assert_read_only(sql)
+
+    doc = mixed_plan(purpose="expect_absent")
+    doc["data_plan"]["items"][1]["where"] = [where("trade_id", "eq", "")]
+    assert any("要有字符串值" in item for item in checked(doc))
+
+    doc = mixed_plan(purpose="expect_absent")
+    doc["data_plan"]["items"][1]["where"] = [{
+        "column": "trade_id", "op": "in", "value": [], "source": columns_source,
+    }]
+    assert any("要有字符串值" in item for item in checked(doc))
+
+    doc = mixed_plan()
+    doc["data_plan"]["items"][1]["prepare"] = "page"
+    doc["data_plan"]["items"][1]["where"] = [where("trade_id", "eq", "")]
+    assert any("要有字符串值" in item for item in checked(doc))
+
+    doc = mixed_plan()
+    doc["data_plan"]["items"][1]["where"] = [{"column": "trade_id", "op": "eq", "value": ""}]
+    errors = checked(doc)
+    assert any("没有来源" in item for item in errors)
+    assert not any("要有字符串值" in item for item in errors)
+
+
+def test_requirement_quote_falls_back_to_the_check_line():
+    doc = mixed_plan()
+    doc["data_plan"]["items"][1]["where"] = [{
+        "column": "trade_id", "op": "eq", "value": "T1",
+        "source": "requirement:按交易号查询",
+    }]
+    doc["data_plan"]["items"][1]["needs"] = [{
+        "text": "要有一笔账单",
+        "source": "requirement:按交易号查询",
+    }]
+    assert checked(doc) == []
+    assert doc["data_plan"]["items"][1]["where"][0]["source"] == f"{PATH}:12"
+    assert doc["data_plan"]["items"][1]["needs"][0]["source"] == f"{PATH}:12"
+
+    doc = mixed_plan()
+    doc["data_plan"]["items"][1]["where"] = [where(source="requirement:交易号")]
+    assert checked(doc) == []
+    assert doc["data_plan"]["items"][1]["where"][0]["source"] == "requirement:交易号"
+
+    doc = mixed_plan()
+    doc["checks"][0]["source"] = "missing.java:1"
+    doc["data_plan"]["items"][1]["where"] = [{
+        "column": "trade_id", "op": "eq", "value": "T1",
+        "source": "requirement:按交易号查询",
+    }]
+    errors = checked(doc)
+    assert any("不在需求正文里" in item for item in errors)
+    assert doc["data_plan"]["items"][1]["where"][0]["source"] == "requirement:按交易号查询"
+
+    doc = page_plan()
+    doc["data_plan"]["items"][0]["needs"] = [{
+        "text": "要能打开页面",
+        "source": "requirement:按交易号查询",
+    }]
+    assert any("不在需求正文里" in item for item in checked(doc))
+
+    doc = mixed_plan()
+    doc["data_plan"]["items"][1]["where"] = [{
+        "column": "trade_id", "op": "eq", "value": "T1",
+        "source": "Controller.java:42",
+    }]
+    assert checked(doc) == []
+    assert doc["data_plan"]["items"][1]["where"][0]["source"] == f"{PATH}:12"
+
+    doc = mixed_plan()
+    doc["data_plan"]["items"][1]["where"] = [{
+        "column": "trade_id", "op": "eq", "value": "T1",
+        "source": "Other.java:3",
+    }]
+    errors = validate_plan(
+        doc,
+        allowed_commits=set(),
+        material_files={PATH, "Other.java"},
+        allowed_databases=[DB],
+        requirement=REQUIREMENT,
+        table_columns={"bills": ["trade_id", "id", "status"]},
+    )
+    assert errors == []
+    assert doc["data_plan"]["items"][1]["where"][0]["source"] == "Other.java:3"
+
+
+def test_harvest_query_stores_returned_values():
+    plan = mixed_plan()
+    plan["data_plan"]["items"][1]["where"] = [{
+        "column": "trade_id",
+        "op": "eq",
+        "value": HARVEST_VALUE,
+        "source": "requirement:交易号可以查询",
+    }]
+    seen = []
+
+    def query(database, sql):
+        seen.append(sql)
+        return [{"trade_id": "T-9", "id": "15", "status": "ok"}]
+
+    document = assess_items(plan, allowed=[DB], columns_for=live_columns, query=query)
+    assert "IS NOT NULL" in seen[0]
+    assert "<> ''" in seen[0]
+    assert HARVEST_VALUE not in seen[0]
+    assert_read_only(seen[0])
+    assert document["items"]["D2"]["status"] == "ready"
+    assert document["test_values"]["D2"] == ["T-9"]
+    assert document["test_values"]["K1"] == ["T-9"]
+
+    blocked = assess_items(plan, allowed=[DB], columns_for=live_columns, query=lambda database, sql: [])
+    assert blocked["items"]["D2"]["status"] == "blocked"
+    assert "trade_id 有值" in blocked["items"]["D2"]["reason"]
+    assert HARVEST_VALUE not in blocked["items"]["D2"]["reason"]
+
+
+def test_missing_same_route_tab_is_added_from_the_index():
+    doc = mixed_plan()
+    doc["ui"]["pages"] = [{"title_text": "账单", "path": ""}]
+    doc["ui"]["surfaces"] = ["已有页签"]
+    doc["cases"] = [doc["cases"][1]]
+    doc["cases"][0]["start"] = "账单 - 已有页签"
+    doc["cases"][0]["steps"] = [click("已有页签"), typed()]
+    doc["open"] = [
+        {"id": "o1", "question": "漏掉的页签这次测不测？", "decision": ""},
+        {"id": "o2", "question": "别的页面不在这一页。", "decision": ""},
+    ]
+    pages = [
+        {
+            "tab": "已有页签", "route": "/bill", "mapping": "/a", "class_name": "Bill",
+            "table": "bills", "source": f"{PATH}:12", "filters": [],
+        },
+        {
+            "tab": "漏掉的页签", "route": "/bill", "mapping": "/b", "class_name": "Other",
+            "table": "other_bills", "source": "Other.java:3", "filters": [],
+        },
+        {
+            "tab": "别的页面", "route": "/other", "mapping": "/c", "class_name": "Foreign",
+            "table": "foreign_bills", "source": "Foreign.java:1", "filters": [],
+        },
+    ]
+    columns = {
+        "bills": ["trade_id", "id", "status"],
+        "other_bills": ["shop_bill_id", "status"],
+    }
+
+    def run():
+        return validate_plan(
+            doc,
+            allowed_commits=set(),
+            material_files={PATH, "Other.java"},
+            allowed_databases=[DB],
+            requirement=REQUIREMENT,
+            has_images=True,
+            page_index=pages,
+            table_columns=columns,
+        )
+
+    assert run() == []
+    added = [case for case in doc["cases"] if case.get("start") == "账单 - 漏掉的页签"]
+    assert len(added) == 1
+    assert added[0]["steps"][0]["name"] == "漏掉的页签"
+    assert added[0]["pk_columns"] == ["shop_bill_id"]
+    assert not any("别的页面" in str(case.get("start") or "") for case in doc["cases"])
+    item = next(row for row in doc["data_plan"]["items"] if row.get("id") == added[0]["data_plan_id"])
+    assert item["table"] == "other_bills"
+    assert item["check_id"] == added[0]["check_id"]
+    assert item["where"] == [{
+        "column": "shop_bill_id",
+        "op": "eq",
+        "value": HARVEST_VALUE,
+        "source": "Other.java:3",
+    }]
+    assert [row.get("id") for row in doc["open"]] == ["o2"]
+    count = len(doc["cases"])
+    assert run() == []
+    assert len(doc["cases"]) == count

@@ -770,7 +770,12 @@ def test_page_index_rejects_a_tab_bound_to_another_controller():
     errors = validate_plan(
         parked, allowed_commits={sha}, material_files={path}, has_images=True, page_index=[page],
     )
-    assert any("要写成用例" in item and "有赞账单" in item for item in errors)
+    assert any("不要只写页签" in item for item in errors)
+    assert not any("要写成用例" in item for item in errors)
+    assert any(case.get("start") == "结算页 - 有赞账单" for case in parked["cases"])
+    assert parked["checks"][-1]["table"] == "bfrs_you_zan_bill"
+    assert parked["checks"][-1]["source"] == youzan
+    assert parked["open"] == []
 
 
 def test_start_keeps_symbols_inside_the_page_and_the_tab():
@@ -802,7 +807,8 @@ def test_start_keeps_symbols_inside_the_page_and_the_tab():
         doc, allowed_commits={sha}, material_files={path}, has_images=True, page_index=[page],
     )
     assert any("不要只写页签" in item for item in errors)
-    assert any("要写成用例" in item and tab in item for item in errors)
+    assert not any("要写成用例" in item for item in errors)
+    assert any(case.get("start") == f"结算-页 - {tab}" for case in doc["cases"])
 
 
 def test_missing_pk_columns_and_locator_status_are_filled():
@@ -897,12 +903,17 @@ def test_same_route_tabs_stay_even_when_the_screenshot_omits_them():
 
     doc["cases"].pop()
     doc["checks"].pop()
-    errors = validate_plan(
+    assert validate_plan(
         doc, allowed_commits={sha}, material_files={path}, has_images=True, page_index=pages,
+    ) == []
+    filled = doc["cases"][-1]
+    assert filled["start"] == "结算-页 - 范围-报告"
+    assert filled["steps"][0]["name"] == hidden
+    assert any(
+        check.get("table") == "range_report" and check.get("source") == "app/RangeController.java:8"
+        for check in doc["checks"]
     )
-    assert any("要写成用例" in item and hidden in item and "range_report" in item for item in errors)
-    assert not any("删掉这条用例" in item for item in errors)
-    assert not any("不要编用例" in item and hidden in item for item in errors)
+    assert not any(case.get("start") == "结算-页 - 别的页面" for case in doc["cases"])
 
     stray_case, stray_check = _case_for(
         doc, "C3", "K3", "结算-页 - 别的页面", "app/OtherController.java:3", "other_bill",

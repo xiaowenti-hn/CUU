@@ -152,6 +152,27 @@ export type RunRecord = {
   approvals: ReviewRecord[];
 };
 
+export type RunSummary = {
+  id: string;
+  project_id: string;
+  status: string;
+  stage: string;
+  stop_reason: string;
+  branch: string;
+  updated_at: string;
+  requirement: { id: string; title: string } | null;
+  case_total: number;
+  case_counts: {
+    waiting: number;
+    running: number;
+    passed: number;
+    failed: number;
+    blocked: number;
+    skipped: number;
+    paused: number;
+  };
+};
+
 export type RunCreated = {
   run: string;
 };

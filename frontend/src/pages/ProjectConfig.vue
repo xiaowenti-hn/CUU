@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ApiError, api, type Project, type RunCreated, type RunRecord, type Validation } from "../api";
 
@@ -151,6 +151,7 @@ function rememberedRun(): string {
 }
 
 let resumeTicket = 0;
+let openTicket = 0;
 
 async function loadResume() {
   const ticket = ++resumeTicket;
@@ -170,11 +171,17 @@ async function loadResume() {
 }
 
 async function openProject(id: string) {
+  const ticket = ++openTicket;
   const project = await api<Project>(`/api/projects/${id}`);
+  if (ticket !== openTicket) return;
   apply(project);
   validation.value = await api<Validation>(`/api/projects/${id}/validate`, { method: "POST" });
+  if (ticket !== openTicket) return;
   message.value = "";
   tone.value = "";
+  if (!props.embedded && String(route.params.id || "") !== id) {
+    await router.replace(`/projects/${id}`);
+  }
   await loadResume();
 }
 
@@ -271,6 +278,14 @@ async function removeProject() {
     action.value = "";
   }
 }
+
+watch(() => props.projectId, (id) => {
+  if (!loaded.value || !id || id === current.value?.id || busy.value) return;
+  openProject(id).catch((error: unknown) => {
+    message.value = error instanceof ApiError ? error.message : "读取项目失败";
+    tone.value = "bad";
+  });
+});
 
 onMounted(async () => {
   try {

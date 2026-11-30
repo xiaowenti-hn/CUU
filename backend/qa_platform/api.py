@@ -21,6 +21,7 @@ from qa_platform.store import (
     create_run,
     delete_project,
     list_projects,
+    list_runs,
     load_project,
     pending_case_ids,
     project_has_running,
@@ -271,6 +272,10 @@ def create_app(var_dir: Path | None = None, dist_dir: Path | None = None) -> Fas
             except OSError:
                 record(run_path, exit_code=2, event_status="阻塞", basis="执行器没有启动")
         return respond(202, {"run": run_id})
+
+    @app.get("/api/runs")
+    def get_runs(request: Request):
+        return {"runs": list_runs(request.app.state.var_dir, request.app.state.executor)}
 
     @app.get("/api/runs/{run_id}")
     def get_run(run_id: str, request: Request):
