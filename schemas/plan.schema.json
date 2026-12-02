@@ -180,8 +180,29 @@
                   "required": ["text", "source"],
                   "properties": {
                     "text": {"type": "string"},
-                    "source": {"type": "string"}
+                    "source": {"type": "string"},
+                    "column": {"$ref": "#/$defs/identifier"},
+                    "op": {"enum": ["eq", "ne", "in", "is_null", "range"]},
+                    "value": {}
                   }
+                }
+              },
+              "relations": {
+                "type": "array",
+                "description": "这一阶段只登记，不查询，也不记成已核验。",
+                "items": {
+                  "anyOf": [
+                    {"type": "string", "minLength": 1},
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {"type": "string"},
+                        "table": {"type": "string"},
+                        "text": {"type": "string"},
+                        "source": {"type": "string"}
+                      }
+                    }
+                  ]
                 }
               },
               "table": {"$ref": "#/$defs/identifier"},

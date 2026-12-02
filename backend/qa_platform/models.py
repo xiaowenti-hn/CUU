@@ -18,6 +18,7 @@ class ProjectRecord(BaseModel):
     base_url: str = ""
     allowed_hosts: list[str] = Field(default_factory=list)
     allowed_databases: list[str] = Field(default_factory=list)
+    writable_databases: list[str] = Field(default_factory=list)
     created_at: str = ""
     updated_at: str = ""
 

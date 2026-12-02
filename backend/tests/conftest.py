@@ -14,6 +14,7 @@ def isolate_home(tmp_path, monkeypatch):
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("YUNXIAO_TOKEN", raising=False)
+    monkeypatch.delenv("QA_OMS_TOKEN", raising=False)
 
 
 @pytest.fixture

@@ -21,6 +21,7 @@ const fieldLabels: Record<string, string> = {
   base_url: "测试站 base_url",
   allowed_hosts: "允许的域名",
   allowed_databases: "库名单",
+  writable_databases: "写入白名单",
 };
 
 const errorFields: Record<string, string> = {
@@ -34,6 +35,7 @@ const errorFields: Record<string, string> = {
   base_url_host: "base_url",
   allowed_hosts: "allowed_hosts",
   allowed_databases: "allowed_databases",
+  writable_databases: "writable_databases",
   ocu_unavailable: "yunxiao_browser_app",
 };
 
@@ -68,6 +70,7 @@ const form = reactive({
   base_url: "",
   allowed_hosts: "",
   allowed_databases: "oms3_onlinepublish_biz",
+  writable_databases: "",
 });
 
 const busy = computed(() => action.value !== "");
@@ -97,6 +100,7 @@ function fill(project: Project) {
   form.base_url = project.base_url;
   form.allowed_hosts = project.allowed_hosts.join("\n");
   form.allowed_databases = project.allowed_databases.join("\n");
+  form.writable_databases = (project.writable_databases ?? []).join("\n");
 }
 
 function apply(project: Project) {
@@ -109,7 +113,7 @@ function apply(project: Project) {
 }
 
 function payload() {
-  return {
+  const body: Record<string, string | string[]> = {
     name: form.name,
     repo_path: form.repo_path,
     front_repo_path: form.front_repo_path,
@@ -124,6 +128,10 @@ function payload() {
     allowed_hosts: lines(form.allowed_hosts),
     allowed_databases: lines(form.allowed_databases),
   };
+  if (current.value && "writable_databases" in current.value) {
+    body.writable_databases = lines(form.writable_databases);
+  }
+  return body;
 }
 
 function invalid(field: string): boolean {
@@ -436,6 +444,11 @@ onMounted(async () => {
               库名单
               <textarea id="allowed-databases" v-model="form.allowed_databases" spellcheck="false" :aria-invalid="invalid('allowed_databases')"></textarea>
               <small>一行一个库名。默认 oms3_onlinepublish_biz。</small>
+            </label>
+            <label>
+              写入白名单
+              <textarea id="writable-databases" v-model="form.writable_databases" spellcheck="false" :aria-invalid="invalid('writable_databases')"></textarea>
+              <small>留空表示不能写库。一行一个，必须已经在库名单里。</small>
             </label>
           </div>
         </fieldset>

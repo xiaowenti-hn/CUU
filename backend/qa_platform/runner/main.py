@@ -43,8 +43,10 @@ def finish_observed(run_dir: Path, code: int) -> int:
     """这一轮执行结束且没有暂停时封口。报告渲染不再改用例状态。"""
     if code != 0:
         return code
+    from qa_platform.runner.prep import settle
     from qa_platform.runner.report import render_report, seal_run, unsealed_summary
 
+    settle(run_dir)
     seal_run(run_dir)
     report = render_report(run_dir)
     if report is not None:
@@ -66,6 +68,11 @@ def _run_locked(run_dir: Path, args) -> int:
                 basis="已有待确认项，未读取手工提交", step="方案",
             )
         return 4
+    from qa_platform.runner.prep import continue_prep
+
+    prep_code = continue_prep(run_dir)
+    if prep_code is not None:
+        return prep_code
     if plan_is_approved(run_dir, state):
         from qa_platform.runner.baseline import _load_plan
         from qa_platform.runner.data_plan import ensure_assessed, has_data_plan
@@ -79,7 +86,11 @@ def _run_locked(run_dir: Path, args) -> int:
             deepseek, _yunxiao = read_secrets()
             from qa_platform.runner.execute import deepseek_model, execute_data_plan
             from qa_platform.runner.ocu import ProductSession
+            from qa_platform.runner.lease import release_run
+            from qa_platform.runner.prep import settle
+
             product = ProductSession()
+            code = None
             try:
                 code = execute_data_plan(
                     run_dir,
@@ -91,6 +102,9 @@ def _run_locked(run_dir: Path, args) -> int:
                 )
             finally:
                 product.close()
+                if code != 3:
+                    release_run(run_dir)
+                    settle(run_dir)
             return finish_observed(run_dir, code)
         from qa_platform.runner.db import _load_baseline
         current = _load_baseline(run_dir) or {}

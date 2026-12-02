@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { ApiError, api, type PlanDocument, type RunRecord } from "../api";
+import { ApiError, api, type PlanDocument, type PrepPlan, type PrepStep, type RunRecord } from "../api";
 import ProjectConfig from "./ProjectConfig.vue";
 
 const RETRY_STEPS = ["前置检查", "需求正文", "方案", "基线", "执行"];
@@ -31,6 +31,16 @@ const sqlParameters = ref("");
 const sqlDatabase = ref("");
 const sqlRows = ref("1");
 const sqlUntouched = ref("");
+const prepForm = reactive({
+  tenant: "",
+  store_id: "",
+  template_order_id: "",
+  warehouse_id: "",
+  sku_code: "",
+  apply_quantity: "1",
+  include_start_sql: false,
+  database: "",
+});
 let timer = 0;
 
 const statusText: Record<string, string> = {
@@ -215,6 +225,11 @@ const caseText: Record<string, string> = {
   skipped: "跳过",
 };
 const pendingPlan = computed(() => run.value?.review?.kind === "plan");
+const prepPlan = computed<PrepPlan | null>(() => {
+  if (run.value?.review?.kind !== "data_prep") return null;
+  return (run.value.review.payload ?? null) as PrepPlan;
+});
+const showPrepForm = computed(() => Boolean(run.value) && !run.value?.review && run.value?.status !== "running");
 const plan = computed<PlanDocument | null>(() => {
   if (pendingPlan.value) return run.value?.review?.payload ?? null;
   const approved = [...(run.value?.approvals ?? [])].reverse().find((item) => item.kind === "plan");
@@ -460,6 +475,42 @@ watch(run, (value) => {
   const found = [...events].reverse().find((event) => RETRY_STEPS.includes(event.step));
   retryChoice.value = found?.step || retryChoices.value[retryChoices.value.length - 1] || "执行";
 });
+
+function prepParams(parameters?: PrepStep["parameters"]): string {
+  if (!parameters) return "—";
+  const text = Object.entries(parameters).map(([key, value]) => `${key}=${value}`).join("，");
+  return text || "—";
+}
+
+async function submitPrep() {
+  const quantity = Number(prepForm.apply_quantity);
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+    message.value = "申请数量要是 1 到 20 的整数";
+    return;
+  }
+  saving.value = true;
+  try {
+    const body: Record<string, unknown> = {
+      adapter: "oms3",
+      intent: "partial_refund",
+      tenant: prepForm.tenant.trim(),
+      store_id: prepForm.store_id.trim(),
+      template_order_id: prepForm.template_order_id.trim(),
+      warehouse_id: prepForm.warehouse_id.trim(),
+      sku_code: prepForm.sku_code.trim(),
+      apply_quantity: quantity,
+      include_start_sql: prepForm.include_start_sql,
+    };
+    if (prepForm.include_start_sql) body.database = prepForm.database.trim();
+    await api(`/api/runs/${runId.value}/data-prep`, { method: "POST", body: JSON.stringify(body) });
+    message.value = "";
+    await load();
+  } catch (error) {
+    message.value = error instanceof ApiError ? error.message : "造数计划没有生成";
+  } finally {
+    saving.value = false;
+  }
+}
 
 async function confirmSeen() {
   const id = run.value?.review?.id;
@@ -750,6 +801,35 @@ onUnmounted(() => {
           <button class="btn primary" type="button" :disabled="saving" @click="confirmSeen">确认基线</button>
         </div>
       </section>
+      <section v-else-if="run.review?.kind === 'data_prep'" class="plan-block">
+        <h2>{{ prepPlan?.title || "部分退款起始订单" }}</h2>
+        <p class="hint">一次批准覆盖整份计划。批准后按下面的顺序执行。写入白名单留空时，即使批准也不会写库。</p>
+        <dl class="req-facts">
+          <div><dt>运行</dt><dd><code>{{ prepPlan?.run_id || run.id }}</code></dd></div>
+          <div><dt>目标环境</dt><dd>{{ prepPlan?.scope?.base_url || "—" }}</dd></div>
+          <div><dt>租户</dt><dd>{{ prepPlan?.scope?.tenant || "—" }}</dd></div>
+          <div><dt>店铺</dt><dd>{{ prepPlan?.scope?.store_id || "—" }}</dd></div>
+          <div><dt>写入白名单</dt><dd>{{ (run.writable_databases ?? []).join("、") || "空，不能写库" }}</dd></div>
+        </dl>
+        <ol class="step-list">
+          <li v-for="step in prepPlan?.steps ?? []" :key="step.idempotency_key || step.id">
+            <p>{{ step.order }}. {{ step.title }} · {{ step.effect }}<template v-if="step.method"> · {{ step.method }} {{ step.path }}</template></p>
+            <p class="hint">副作用：{{ step.side_effect || "—" }}。风险：{{ step.risk || "—" }}。</p>
+            <p class="hint">前置：{{ (step.preconditions ?? []).join("；") || "—" }}</p>
+            <p class="hint">核对：{{ step.verify || "—" }}。补偿：{{ step.compensation || "—" }}</p>
+            <p class="hint">幂等键 {{ step.idempotency_key || "—" }}</p>
+            <template v-if="step.effect === 'sql'">
+              <p class="hint">库 {{ step.database || "—" }} · 表 {{ step.table || "—" }} · 预计 {{ step.expected_rows ?? "—" }} 行 · {{ step.purpose || "—" }} · {{ step.rollback || "—" }}</p>
+              <p class="hint">参数 {{ prepParams(step.parameters) }}</p>
+              <p><code>{{ step.statement }}</code></p>
+              <p v-if="step.verify_sql"><code>{{ step.verify_sql }}</code></p>
+            </template>
+          </li>
+        </ol>
+        <div class="actions">
+          <button class="btn primary" type="button" :disabled="saving" @click="confirmSeen">批准这份造数计划</button>
+        </div>
+      </section>
       <section v-else-if="run.review?.kind === 'sql_offer' || run.review?.kind === 'sql'" class="plan-block">
         <h2>不能改数</h2>
         <p class="hint">数据库只能查询。这里不能提交 INSERT 或 UPDATE，也不能确认执行改数。</p>
@@ -762,6 +842,25 @@ onUnmounted(() => {
         </article>
         <div class="actions">
           <button class="btn primary" type="button" :disabled="saving" @click="confirmSeen">确认实际行</button>
+        </div>
+      </section>
+      <section v-if="showPrepForm" class="plan-block">
+        <h2>部分退款起始订单</h2>
+        <p class="hint">生成一份造数计划：复制模板订单，再审核、配货、线下发货。停在退款和资金动作之前。整份计划只批准一次。</p>
+        <label>租户<input v-model="prepForm.tenant" autocomplete="off" spellcheck="false" /></label>
+        <label>店铺<input v-model="prepForm.store_id" autocomplete="off" spellcheck="false" /></label>
+        <label>模板订单<input v-model="prepForm.template_order_id" autocomplete="off" spellcheck="false" /></label>
+        <label>仓库<input v-model="prepForm.warehouse_id" autocomplete="off" spellcheck="false" /></label>
+        <label>商品编码<input v-model="prepForm.sku_code" autocomplete="off" spellcheck="false" /></label>
+        <label>申请数量<input v-model="prepForm.apply_quantity" inputmode="numeric" /></label>
+        <label class="check-line"><input v-model="prepForm.include_start_sql" type="checkbox" />同时准备一条起始数据</label>
+        <label v-if="prepForm.include_start_sql">
+          目标库
+          <input v-model="prepForm.database" autocomplete="off" spellcheck="false" />
+          <small>这个库要已经在写入白名单里。白名单留空时，批准后也不会写库。</small>
+        </label>
+        <div class="actions">
+          <button class="btn primary" type="button" :disabled="saving" @click="submitPrep">生成造数计划</button>
         </div>
       </section>
       <section v-if="run.cases.length" class="plan-block">

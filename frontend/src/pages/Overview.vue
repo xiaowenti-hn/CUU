@@ -307,6 +307,10 @@ onUnmounted(() => {
             <dd :title="selected.allowed_databases.join('、')">{{ selected.allowed_databases.length ? selected.allowed_databases.join("、") : "未填写" }}</dd>
           </div>
           <div>
+            <dt>写入白名单</dt>
+            <dd :title="(selected.writable_databases ?? []).join('、')">{{ (selected.writable_databases ?? []).length ? (selected.writable_databases ?? []).join("、") : "空，不能写库" }}</dd>
+          </div>
+          <div>
             <dt>执行浏览器</dt>
             <dd>{{ browserLabel(selected.product_browser) }}</dd>
           </div>

@@ -27,8 +27,9 @@ EDITABLE = (
     "base_url",
     "allowed_hosts",
     "allowed_databases",
+    "writable_databases",
 )
-LIST_FIELDS = {"allowed_hosts", "allowed_databases"}
+LIST_FIELDS = {"allowed_hosts", "allowed_databases", "writable_databases"}
 ARTIFACTS = {
     "plan.json",
     "state.json",
@@ -57,7 +58,7 @@ class ApprovalError(Exception):
         self.status = status
 
 
-BIND_ONLY_KINDS = {"commits_empty", "baseline", "sql", "baseline_actual"}
+BIND_ONLY_KINDS = {"commits_empty", "baseline", "sql", "baseline_actual", "data_prep"}
 PLAN_KIND = "plan"
 
 
@@ -133,6 +134,7 @@ def blank_project(project_id: str, created_at: str, *, with_default_database: bo
         "base_url": "",
         "allowed_hosts": [],
         "allowed_databases": [DEFAULT_DATABASE] if with_default_database else [],
+        "writable_databases": [],
         "created_at": created_at,
         "updated_at": created_at,
     }
@@ -427,6 +429,7 @@ def create_run(var_dir: Path, project: dict) -> str:
         "base_url": project["base_url"],
         "allowed_hosts": list(project["allowed_hosts"]),
         "allowed_databases": list(project["allowed_databases"]),
+        "writable_databases": list(project.get("writable_databases") or []),
         "yunxiao_entry": project.get("yunxiao_entry") or "",
         "yunxiao_organization_id": project.get("yunxiao_organization_id") or "",
         "yunxiao_edition": project.get("yunxiao_edition") or "center",

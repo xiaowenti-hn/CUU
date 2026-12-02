@@ -258,7 +258,7 @@ def _open_browser(browser, run_dir: Path, plan: dict, base_url: str, session) ->
     return show_test_page(run_dir, plan, state, session, None, browser, base_url)
 
 
-def _play(run_dir, state, case, steps, plan, session, model, browser, base_url: str, attempt: int) -> int:
+def _play(run_dir, state, case, steps, plan, session, model, browser, base_url: str, attempt: int, query=None) -> int:
     if not steps:
         case["status"] = "running"
         case["observed"] = True
@@ -293,9 +293,12 @@ def _play(run_dir, state, case, steps, plan, session, model, browser, base_url: 
             case["result_reason"] = "环境不在 base_url"
             return 2
         if decision.get("effect") == "commit":
+            from qa_platform.runner.execute import _recheck_leased_submit
+
+            reason = _recheck_leased_submit(run_dir, case, query)
             case["status"] = "blocked"
-            case["blocked_reason"] = "数据库只能查询"
-            case["result_reason"] = "数据库只能查询，未提交"
+            case["blocked_reason"] = reason or "数据库只能查询"
+            case["result_reason"] = reason or "数据库只能查询，未提交"
             return 2
         committed = False
         result = observe(session.run(code, app))
@@ -416,6 +419,7 @@ def accept_rerun(run_dir: Path, case_id: str, executor, *, run_id: str | None = 
             browser if browser is not None else launch_browser,
             str(state.get("base_url") or ""),
             new_attempt,
+            query_fn,
         )
     elif status == "paused":
         index = case.get("step_index")
@@ -428,6 +432,7 @@ def accept_rerun(run_dir: Path, case_id: str, executor, *, run_id: str | None = 
             browser if browser is not None else launch_browser,
             str(state.get("base_url") or ""),
             new_attempt,
+            query_fn,
         )
     elif status in REPLAY:
         confirmed = _approved_rows(state, str(case.get("check_id") or ""))
@@ -455,6 +460,7 @@ def accept_rerun(run_dir: Path, case_id: str, executor, *, run_id: str | None = 
             browser if browser is not None else launch_browser,
             str(state.get("base_url") or ""),
             new_attempt,
+            query_fn,
         )
     else:
         return 409, {"error": "这条用例正在执行"}

@@ -143,6 +143,7 @@ def view_run(path: Path, executor: ExecutorSlot) -> dict:
         "product_browser": state.get("product_browser") or "",
         "allowed_hosts": state.get("allowed_hosts") or [],
         "allowed_databases": state.get("allowed_databases") or [],
+        "writable_databases": state.get("writable_databases") or [],
         "events": events if isinstance(events, list) else [],
         "requirement_source": source,
         "requirement": requirement_view,
@@ -462,11 +463,66 @@ def create_app(var_dir: Path | None = None, dist_dir: Path | None = None) -> Fas
                     launch(executor, path, str(saved.get("project_id") or ""), apply_now=True)
                 except OSError:
                     record(path, exit_code=2, event_status="阻塞", basis="执行器没有启动", step="改数")
+            elif kind == "data_prep":
+                try:
+                    launch(executor, path, str(saved.get("project_id") or ""))
+                except OSError:
+                    record(path, exit_code=2, event_status="阻塞", basis="执行器没有启动", step="造数")
             elif kind in {"plan", "fixture_keys"}:
                 try:
                     launch(executor, path, str(saved.get("project_id") or ""))
                 except OSError:
                     record(path, exit_code=2, event_status="阻塞", basis="执行器没有启动", step="基线")
+        return view_run(path, executor)
+
+    @app.post("/api/runs/{run_id}/data-prep")
+    async def post_data_prep(run_id: str, request: Request):
+        var_dir = request.app.state.var_dir
+        executor = request.app.state.executor
+        try:
+            body = await read_object(request)
+        except BodyError as exc:
+            return respond(400, {"error": str(exc)})
+        if any(key in body for key in ("token", "password", "api_key", "authorization")):
+            return respond(400, {"error": "不能把令牌写入造数计划"})
+        if any(key in body for key in ("sql", "statement")):
+            return respond(400, {"error": "不能带上现成的 SQL"})
+        allowed_keys = {
+            "adapter", "intent", "template_order_id", "warehouse_id", "sku_code",
+            "apply_quantity", "tenant", "include_start_sql", "database", "store_id",
+        }
+        if any(key not in allowed_keys for key in body):
+            return respond(400, {"error": "造数计划的字段不能多"})
+        with executor.lock:
+            if executor.busy():
+                return respond(409, {"error": BUSY})
+            path = run_dir(var_dir, run_id)
+            state = read_state(path)
+            if not state:
+                return respond(404, {"error": "找不到这次运行"})
+            if state.get("review"):
+                return respond(409, {"error": "已有待确认项"})
+            from qa_platform.adapters import build_prep
+            from qa_platform.runner.prep import PrepError, propose
+
+            try:
+                plan = build_prep(
+                    adapter=body.get("adapter"),
+                    intent=body.get("intent"),
+                    run_id=state.get("id") if isinstance(state.get("id"), str) and state.get("id") else path.name,
+                    state=state,
+                    tenant=body.get("tenant"),
+                    store_id=body.get("store_id"),
+                    template_order_id=body.get("template_order_id"),
+                    warehouse_id=body.get("warehouse_id"),
+                    sku_code=body.get("sku_code"),
+                    apply_quantity=body.get("apply_quantity"),
+                    include_start_sql=body.get("include_start_sql") is True,
+                    database=body.get("database") if isinstance(body.get("database"), str) else "",
+                )
+                propose(path, plan)
+            except PrepError as exc:
+                return respond(400, {"error": str(exc)})
         return view_run(path, executor)
 
     @app.post("/api/runs/{run_id}/sql-proposal")

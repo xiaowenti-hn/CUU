@@ -195,6 +195,10 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-w
 
 label.wide { grid-column: 1 / -1; }
 
+label.check-line { flex-direction: row; align-items: center; font-weight: 450; }
+
+label.check-line input { width: auto; padding: 0; }
+
 input, select, textarea {
   border: 1px solid var(--border);
   border-radius: 7px;

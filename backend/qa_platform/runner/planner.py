@@ -8,7 +8,13 @@ import uuid
 import urllib.error
 import urllib.request
 
-from qa_platform.runner.data_plan import HARVEST_VALUE, case_omits_check, has_data_plan, validate_data_plan
+from qa_platform.runner.data_plan import (
+    HARVEST_VALUE,
+    case_omits_check,
+    ensure_proposed_data_plan,
+    has_data_plan,
+    validate_data_plan,
+)
 from qa_platform.runner.preflight import note, record
 from qa_platform.store import read_state, review_digest, timestamp, write_json
 
@@ -36,6 +42,7 @@ evidence 只写这条真正的证据：page、api、task、message、file、tabl
 purpose 写 require（至少要有命中）或 expect_absent（确认没有命中）。prepare 先写 reuse。不能铺页面、不能改数；做不到就写 none，缺什么写进 blockers。有 blockers 的不要写可执行步骤。
 有表时 where 写要查的列。column 用该表 columns 里的列名，大小写照抄。需求正文里没有具体单号时，value 写「使用库里已有数据」，程序会取这一列已有的非空值。不要编需求里没有的单号，不要写空 value。
 where.source 和 needs.source 照抄这一行 pages 的 source，写成 path:line，并和 checks.source 相同。示例里的行号只说明格式，必须换成 pages 这一行的 source。只有需求正文里连续出现的原句才写 requirement:。正文里有「交易号」才可以写 requirement:交易号。不要写 requirement:需求原句，也不要把句子改写成正文里没有的话。条件只来自这份需求和代码。不要猜，不要把没跑的写成通过。
+needs 能对上表列时同样写 column、op、value，程序会并进只读查询。对不上的只留 text 和 source，结果里记为未核验。relations 只登记名字，这一阶段不查询。prepare 写 page 或 sql 只表示以后的策略，这一阶段不会铺垫，也不会改数。
 open 里每一项都要有 decision，值必须是空字符串。
 
 照这个形状填，没有的数组写 []。有表的页签用这个形状：
@@ -1373,6 +1380,9 @@ def propose(run_dir, *, key: str, shas: list[str], files: list[str], materials: 
         except (KeyError, IndexError, TypeError, json.JSONDecodeError):
             return None, None
         _canonicalize_indexed_checks(doc, pages)
+        ensure_proposed_data_plan(
+            doc, allowed_databases=list(state.get("allowed_databases") or []),
+        )
         table_columns = {
             str(table.get("table")): [
                 str(column.get("name")) for column in table.get("columns", [])

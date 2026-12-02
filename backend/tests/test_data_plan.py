@@ -10,6 +10,7 @@ from qa_platform.runner.data_plan import (
     case_value_flags,
     compile_select,
     ensure_assessed,
+    ensure_proposed_data_plan,
 )
 from qa_platform.runner.db import propose_sql
 from qa_platform.runner.main import main
@@ -879,3 +880,141 @@ def test_missing_same_route_tab_is_added_from_the_index():
     count = len(doc["cases"])
     assert run() == []
     assert len(doc["cases"]) == count
+
+
+def test_prepare_strategies_name_the_missing_capability():
+    assert PAGE_BLOCK == "这一阶段还不能做页面铺垫"
+    assert SQL_BLOCK == "测试库 SQL 要等整份计划审批和写入白名单，现在只查询"
+
+
+def test_compilable_needs_enter_the_query_and_text_needs_stay_unchecked():
+    plan = mixed_plan()
+    item = plan["data_plan"]["items"][1]
+    original_where = json.loads(json.dumps(item["where"]))
+    item["needs"] = [
+        {
+            "text": "店铺是 S1",
+            "source": "requirement:交易号可以查询",
+            "column": "status",
+            "op": "eq",
+            "value": "ok",
+        },
+        {"text": "要有一笔账单", "source": f"{PATH}:12"},
+        {
+            "text": "库里没有这一列",
+            "source": f"{PATH}:12",
+            "column": "missing_col",
+            "op": "eq",
+            "value": "x",
+        },
+    ]
+    item["relations"] = ["payments", {"name": "refund_lines", "source": f"{PATH}:12"}]
+    seen = []
+
+    def query(database, sql):
+        seen.append(sql)
+        return [{"trade_id": "T-9", "id": "15", "status": "paid", "shop_amount": "88.00"}]
+
+    document = assess_items(plan, allowed=[DB], columns_for=live_columns, query=query)
+    assert item["where"] == original_where
+    assert len(seen) == 1
+    assert "`status` = 'ok'" in seen[0]
+    assert "payments" not in seen[0]
+    assert "refund_lines" not in seen[0]
+    assert "missing_col" not in seen[0]
+    assert "`id`" not in seen[0]
+    assert "88.00" not in seen[0]
+    saved = document["items"]["D2"]
+    assert saved["status"] == "ready"
+    assert saved["row_count"] == 1
+    assert saved["values"] == ["T-9"]
+    assert document["test_values"]["D2"] == ["T-9"]
+    assert "15" not in json.dumps(document["test_values"])
+    assert "paid" not in json.dumps(saved["values"])
+    assert saved["sources"] == ["requirement:交易号可以查询", f"{PATH}:12"]
+    assert saved["needs_checked"] == [{
+        "text": "店铺是 S1",
+        "source": "requirement:交易号可以查询",
+        "reason": "已核验",
+        "column": "status",
+        "op": "eq",
+    }]
+    assert saved["needs_unchecked"] == [
+        {"text": "要有一笔账单", "source": f"{PATH}:12", "reason": "未核验"},
+        {"text": "库里没有这一列", "source": f"{PATH}:12", "reason": "未核验"},
+    ]
+    assert all(row["reason"] != "已核验" for row in saved["needs_unchecked"])
+    assert saved["relations"] == [
+        {"name": "payments", "status": "未核验"},
+        {"name": "refund_lines", "status": "未核验"},
+    ]
+    assert "queried_at" in saved
+    page = document["items"]["D1"]
+    assert page["status"] == "ready"
+    assert page["needs_checked"] == []
+    assert "queried_at" not in page
+    assert "已核验" not in json.dumps(page)
+
+
+def test_unchecked_needs_are_not_marked_verified_when_the_query_finds_nothing():
+    plan = mixed_plan()
+    plan["data_plan"]["items"][1]["needs"] = [{
+        "text": "店铺是 S1",
+        "source": f"{PATH}:12",
+        "column": "status",
+        "op": "eq",
+        "value": "ok",
+    }]
+    document = assess_items(
+        plan, allowed=[DB], columns_for=live_columns, query=lambda database, sql: [],
+    )
+    saved = document["items"]["D2"]
+    assert saved["status"] == "blocked"
+    assert saved["needs_checked"] == []
+    assert saved["needs_unchecked"][0]["reason"] == "未核验"
+    assert "已核验" not in json.dumps(saved["needs_unchecked"])
+
+
+def test_old_plan_validation_does_not_invent_a_data_plan():
+    doc = old_plan()
+    assert checked(doc) == []
+    assert "data_plan" not in doc
+
+    broken = old_plan()
+    broken["data_plan"] = []
+    ensure_proposed_data_plan(broken, allowed_databases=[DB])
+    assert broken["data_plan"] == []
+
+
+def test_proposed_plan_gets_a_reuse_data_plan_from_checks():
+    doc = old_plan()
+    ensure_proposed_data_plan(doc, allowed_databases=[DB])
+    assert checked(doc) == []
+    assert doc["cases"][0]["acceptance_id"] == "A1"
+    assert doc["cases"][0]["data_plan_id"] == "D1"
+    item = doc["data_plan"]["items"][0]
+    assert item["purpose"] == "require"
+    assert item["prepare"] == "reuse"
+    assert item["database"] == DB
+    assert item["where"] == [{
+        "column": "detail_id",
+        "op": "eq",
+        "value": HARVEST_VALUE,
+        "source": f"{PATH}:4",
+    }]
+    ensure_proposed_data_plan(doc, allowed_databases=[DB])
+    assert len(doc["data_plan"]["items"]) == 1
+
+    page = old_plan()
+    page["cases"].append({
+        "id": "C2",
+        "title": "只看页面",
+        "goal": "页面上能看到查询结果",
+        "start": "",
+        "expect_text": ["查询结果"],
+        "steps": [click()],
+    })
+    ensure_proposed_data_plan(page, allowed_databases=[DB])
+    assert page["cases"][1]["data_plan_id"] == "D2"
+    assert page["data_plan"]["items"][1]["evidence"] == "page"
+    assert page["data_plan"]["items"][1]["prepare"] == "none"

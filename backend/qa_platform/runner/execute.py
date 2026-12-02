@@ -1994,6 +1994,83 @@ def _is_chrome_control(text: str) -> bool:
     return "搜索标签页" in name or "内存使用率" in name
 
 
+HOLD_UNREADY = "当前页面还不是这次的测试页，未做写操作"
+HOLD_MISSING = "当前页面上看不到这次的目标数据，未做写操作"
+HOLD_NONE = "还没有这次的目标数据，未做写操作"
+HOLD_CHECKED = "页面和目标数据核对过了，这一步不会发出"
+
+
+def _holds_write(case: dict, phase: str, text: str) -> bool:
+    """危险控件，或这一阶段里名字对上且效果是提交的步骤。往输入框里填值不算。"""
+    if _is_dangerous(text):
+        return True
+    label = (text or "").strip()
+    if not label:
+        return False
+    for step in case.get("steps") or []:
+        if not isinstance(step, dict) or step.get("phase", "test") != phase:
+            continue
+        if str(step.get("name") or "").strip() == label and step.get("effect") == "commit":
+            return True
+    return False
+
+
+def _target_ids(run_dir: Path, typed: str) -> list[str]:
+    found: list[str] = []
+    for item in _split_values(typed):
+        if item not in found:
+            found.append(item)
+    document = _load_json(run_dir / "prep.json") or {}
+    produced = document.get("produced")
+    if isinstance(produced, list):
+        for item in produced:
+            if not isinstance(item, dict) or isinstance(item.get("business_id"), bool):
+                continue
+            business_id = str(item.get("business_id") or "").strip()
+            if business_id and business_id not in found:
+                found.append(business_id)
+    return found
+
+
+def _page_shows_target(page: str, business_id: str, session, app: str) -> bool:
+    if business_id and business_id in (page or ""):
+        return True
+    query = getattr(session, "query", None) if session is not None else None
+    if not business_id or not callable(query):
+        return False
+    try:
+        found = query(app, business_id, "")
+    except (OSError, OcuError, TypeError):
+        return False
+    if not isinstance(found, dict):
+        return business_id in str(found or "")
+    text = str(observe(found).get("text") or "")
+    if "页面上没有找到" in text:
+        return False
+    if business_id in text:
+        return True
+    return any(
+        business_id in _control_label(item) or business_id in json.dumps(item, ensure_ascii=False)
+        for item in _matches(found)
+    )
+
+
+def _write_precheck(run_dir: Path, page: str, base_url: str, typed: str, session, app: str) -> str:
+    """空字符串表示当前页面和目标数据对得上。调用方仍然不发出写操作。"""
+    if _window_unready(page, base_url):
+        return HOLD_UNREADY
+    targets = _target_ids(run_dir, typed)
+    if not targets:
+        return HOLD_NONE
+    if not any(_page_shows_target(page, item, session, app) for item in targets):
+        return HOLD_MISSING
+    return ""
+
+
+def _refuse_write(run_dir: Path, page: str, base_url: str, typed: str, session, app: str) -> str:
+    return _write_precheck(run_dir, page, base_url, typed, session, app) or HOLD_CHECKED
+
+
 def _skip_case(run_dir, state, case, session, app: str, reason: str, base_url: str) -> None:
     shot = _capture_shot(run_dir, session, app, case, base_url)
     case["status"] = "skipped"
@@ -2285,6 +2362,10 @@ def _think_and_act(
                         history.append(SHAPE_HINT)
                         note(run_dir, step="执行", basis=history[-1])
                         continue
+                    if _holds_write(case, phase, text):
+                        history.append(_refuse_write(run_dir, page, base_url, typed, session, app))
+                        note(run_dir, step="执行", basis=history[-1])
+                        continue
                     pressed = None
                     if text in fill_names or _role_key(role) in {"textbox", "text", "searchbox"}:
                         index, _found = _entry_index(session, app, text)
@@ -2380,6 +2461,10 @@ def _think_and_act(
                 elif action == "set":
                     if _looks_like_payload(text, typed):
                         history.append(SHAPE_HINT)
+                        note(run_dir, step="执行", basis=history[-1])
+                        continue
+                    if _holds_write(case, phase, text):
+                        history.append(_refuse_write(run_dir, page, base_url, typed, session, app))
                         note(run_dir, step="执行", basis=history[-1])
                         continue
                     found = session.query(app, text, role)
@@ -2560,13 +2645,18 @@ def _run_case(run_dir, state, case, later, plan, base_url, session, model, query
             return 3
         effect = decision.get("effect") or "read"
         if effect == "commit":
+            # 还没有页面快照时保持原来的提交阻断。空页面会被看成还没打开。
+            seen_now = str(case.get("seen") or "").strip()
+            reason = _write_precheck(run_dir, seen_now, base_url, typed, session, app) if seen_now else ""
+            if not reason:
+                reason = _recheck_leased_submit(run_dir, case, query)
             case["status"] = "blocked"
-            case["blocked_reason"] = "数据库只能查询"
+            case["blocked_reason"] = reason or "数据库只能查询"
             _write_case(run_dir, case)
             for item in later:
                 item["status"] = "waiting"
                 _write_case(run_dir, item)
-            record(run_dir, exit_code=2, event_status="阻塞", basis="数据库只能查询，未提交", step="执行")
+            record(run_dir, exit_code=2, event_status="阻塞", basis=reason or "数据库只能查询，未提交", step="执行")
             return 2
         result = observe(session.run(code, app))
         seen = str(result.get("text") or "")
@@ -2587,6 +2677,20 @@ def _run_case(run_dir, state, case, later, plan, base_url, session, model, query
     _write_case(run_dir, case)
     record(run_dir, exit_code=3, event_status="暂停", basis="界面没有继续变化", step="执行")
     return 3
+
+
+def _recheck_leased_submit(run_dir: Path, case: dict, query) -> str:
+    """有占用时，提交前再核对。没占用则不改原来的提交阻断。"""
+    from qa_platform.runner.data_plan import recheck_before_submit
+
+    if query is None:
+        return recheck_before_submit(run_dir, case, None)
+    allowed = [item for item in read_state(run_dir).get("allowed_databases") or [] if isinstance(item, str)]
+
+    def plan_query(database: str, sql: str):
+        return query(database, sql, allowed)
+
+    return recheck_before_submit(run_dir, case, plan_query)
 
 
 def _baseline_approved(state: dict, baseline: dict, kind: str) -> bool:

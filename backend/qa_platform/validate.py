@@ -168,6 +168,12 @@ def check_project(project: dict) -> dict:
     elif any(not isinstance(item, str) or DATABASE_RE.fullmatch(item) is None for item in databases):
         errors.append({"code": "allowed_databases", "message": "库名只允许字母、数字和下划线"})
 
+    writable = project.get("writable_databases") or []
+    if not isinstance(writable, list) or any(not isinstance(item, str) or DATABASE_RE.fullmatch(item) is None for item in writable):
+        errors.append({"code": "writable_databases", "message": "写入白名单里的库名只允许字母、数字和下划线"})
+    elif isinstance(databases, list) and any(item not in databases for item in writable):
+        errors.append({"code": "writable_databases", "message": "写入白名单里的库也要在库名单里"})
+
     return {
         "ok": not missing and not errors,
         "missing": missing,

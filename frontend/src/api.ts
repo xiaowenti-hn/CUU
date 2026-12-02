@@ -13,6 +13,7 @@ export type Project = {
   base_url: string;
   allowed_hosts: string[];
   allowed_databases: string[];
+  writable_databases?: string[];
   created_at: string;
   updated_at: string;
   token_configured: boolean;
@@ -108,6 +109,36 @@ export type PlanDocument = {
   }>;
 };
 
+export type PrepStep = {
+  id?: string;
+  order?: number;
+  title?: string;
+  effect?: string;
+  method?: string;
+  path?: string;
+  side_effect?: string;
+  risk?: string;
+  verify?: string;
+  verify_sql?: string;
+  compensation?: string;
+  idempotency_key?: string;
+  preconditions?: string[];
+  statement?: string;
+  database?: string;
+  table?: string;
+  parameters?: Record<string, string | number>;
+  expected_rows?: number;
+  rollback?: string;
+  purpose?: string;
+};
+
+export type PrepPlan = {
+  run_id?: string;
+  title?: string;
+  scope?: { tenant?: string; store_id?: string; base_url?: string };
+  steps?: PrepStep[];
+};
+
 export type ReviewRecord = {
   id: string;
   digest: string;
@@ -133,6 +164,7 @@ export type RunRecord = {
   product_browser: string;
   allowed_hosts: string[];
   allowed_databases: string[];
+  writable_databases?: string[];
   events: RunEvent[];
   cases: Array<{
     case_id: string;

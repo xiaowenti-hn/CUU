@@ -17,14 +17,113 @@ PURPOSE = {"require", "expect_absent"}
 PREPARE = {"reuse", "page", "sql", "none"}
 OPS = {"eq", "ne", "in", "is_null", "range"}
 ROW_LIMIT = 50
-PAGE_BLOCK = "数据库只能查询，未做页面铺垫"
-SQL_BLOCK = "数据库只能查询，不能改数"
+PAGE_BLOCK = "这一阶段还不能做页面铺垫"
+SQL_BLOCK = "测试库 SQL 要等整份计划审批和写入白名单，现在只查询"
 HARVEST_VALUE = "使用库里已有数据"
+UNCHECKED = "未核验"
 _UNSAFE = ("\\", "\n", "\r", "\x00")
 
 
 def has_data_plan(plan: dict) -> bool:
     return isinstance(plan, dict) and isinstance(plan.get("data_plan"), dict)
+
+
+def ensure_proposed_data_plan(doc: dict, *, allowed_databases=None) -> None:
+    """模型没写 data_plan 时，用已有检查补一份只读复用计划。
+
+    只在提出方案时调用。直接校验旧方案不会进这里。
+    """
+    if not isinstance(doc, dict) or "data_plan" in doc:
+        return
+    cases = doc.get("cases") if isinstance(doc.get("cases"), list) else []
+    checks = doc.get("checks") if isinstance(doc.get("checks"), list) else []
+    if not cases:
+        return
+    expect = "按用例完成验收"
+    for case in cases:
+        if isinstance(case, dict) and isinstance(case.get("goal"), str) and case["goal"].strip():
+            expect = case["goal"].strip()
+            break
+    database = ""
+    if (
+        isinstance(allowed_databases, list)
+        and len(allowed_databases) == 1
+        and isinstance(allowed_databases[0], str)
+        and IDENT.fullmatch(allowed_databases[0])
+    ):
+        database = allowed_databases[0]
+    items: list[dict] = []
+    by_check: dict[str, str] = {}
+    for check in checks:
+        if not isinstance(check, dict):
+            continue
+        check_id = check.get("id")
+        table = check.get("table")
+        source = check.get("source")
+        pk = check.get("pk") if isinstance(check.get("pk"), list) else []
+        column = next((name for name in pk if isinstance(name, str) and IDENT.fullmatch(name)), "")
+        if (
+            not isinstance(check_id, str) or not check_id or check_id in by_check
+            or not isinstance(table, str) or IDENT.fullmatch(table) is None
+            or not column
+            or not isinstance(source, str) or SOURCE_LINE.fullmatch(source) is None
+        ):
+            continue
+        item_id = f"D{len(items) + 1}"
+        item = {
+            "id": item_id,
+            "acceptance_id": "A1",
+            "evidence": "table",
+            "purpose": "require",
+            "prepare": "reuse",
+            "table": table,
+            "check_id": check_id,
+            "where": [{
+                "column": column,
+                "op": "eq",
+                "value": HARVEST_VALUE,
+                "source": source,
+            }],
+            "needs": [],
+            "blockers": [],
+        }
+        if database:
+            item["database"] = database
+        items.append(item)
+        by_check[check_id] = item_id
+    needs_page = any(
+        isinstance(case, dict)
+        and not (isinstance(case.get("check_id"), str) and case.get("check_id"))
+        for case in cases
+    )
+    page_id = ""
+    if needs_page:
+        page_id = f"D{len(items) + 1}"
+        items.append({
+            "id": page_id,
+            "acceptance_id": "A1",
+            "evidence": "page",
+            "purpose": "require",
+            "prepare": "none",
+            "needs": [],
+            "blockers": [],
+        })
+    if not items:
+        return
+    doc["data_plan"] = {
+        "acceptances": [{"id": "A1", "expect": expect}],
+        "items": items,
+    }
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        check_id = case.get("check_id") if isinstance(case.get("check_id"), str) else ""
+        if check_id in by_check:
+            case["acceptance_id"] = "A1"
+            case["data_plan_id"] = by_check[check_id]
+        elif page_id and not check_id:
+            case["acceptance_id"] = "A1"
+            case["data_plan_id"] = page_id
 
 
 def case_omits_check(doc: dict, case: dict) -> bool:
@@ -151,6 +250,7 @@ def validate_data_plan(
         if not isinstance(blockers, list) or any(not isinstance(text, str) or not text.strip() for text in blockers):
             errors.append(f"数据计划「{label}」的 blockers 必须是字符串数组")
             blockers = []
+        errors.extend(_relation_errors(label, item))
         table_item = evidence in TABLE_EVIDENCE
         where = item.get("where", [])
         if not table_item:
@@ -232,29 +332,46 @@ def validate_data_plan(
     return errors
 
 
-def compile_select(item: dict, check: dict | None, *, table: str, columns: list[str]) -> str:
-    """用白名单运算符拼一条 SELECT。不执行模型写的 SQL。"""
+def compile_select(
+    item: dict,
+    check: dict | None,
+    *,
+    table: str,
+    columns: list[str],
+    extra_where: list | None = None,
+    include: list | None = None,
+) -> str:
+    """用白名单运算符拼一条 SELECT。不执行模型写的 SQL。
+
+    结果里只取用例要填的那一列。needs 里能编译的条件只进 WHERE，不改原计划。
+    """
     if IDENT.fullmatch(table) is None:
         raise ValueError(f"数据计划「{_id(item)}」的 table 必须是标识符")
-    selected: list[str] = []
     where_sql: list[str] = []
-    clauses = item.get("where") if isinstance(item.get("where"), list) else []
+    clauses = [clause for clause in (item.get("where") or []) if isinstance(clause, dict)]
+    for clause in extra_where or []:
+        if isinstance(clause, dict):
+            clauses.append(clause)
     known = set(columns)
     for clause in clauses:
-        if not isinstance(clause, dict):
-            raise ValueError(f"数据计划「{_id(item)}」的 where 必须是对象")
         column = clause.get("column")
         op = clause.get("op")
         if not isinstance(column, str) or IDENT.fullmatch(column) is None or column not in known:
             raise ValueError(f"数据计划「{_id(item)}」的列 {column} 不在表 {table} 里")
         if op not in OPS:
             raise ValueError(f"数据计划「{_id(item)}」的运算符只能是 eq、ne、in、is_null、range")
-        if column not in selected:
-            selected.append(column)
         where_sql.append(_clause_sql(item, column, op, clause))
-    for extra in _check_columns(check):
-        if extra in known and extra not in selected:
-            selected.append(extra)
+    identifier = _identifier_column(item, check)
+    selected = [identifier] if identifier in known else []
+    if not selected:
+        for clause in clauses:
+            column = clause.get("column")
+            if isinstance(column, str) and column in known and column not in selected:
+                selected.append(column)
+    if include:
+        for column in include:
+            if isinstance(column, str) and column in known and column not in selected:
+                selected.append(column)
     if not selected:
         raise ValueError(f"数据计划「{_id(item)}」没有可查询的列")
     if not where_sql:
@@ -273,6 +390,7 @@ def assess_items(plan: dict, *, allowed: list[str], columns_for, query) -> dict:
     described: dict[str, dict] = {}
     test_values: dict[str, list] = {}
     select_sql: dict[str, str] = {}
+    stamp = timestamp()
     checks = {
         check.get("id"): check
         for check in (plan.get("checks") or [])
@@ -283,34 +401,22 @@ def assess_items(plan: dict, *, allowed: list[str], columns_for, query) -> dict:
         purpose = item.get("purpose") if item.get("purpose") in PURPOSE else ""
         evidence = item.get("evidence")
         prepare = item.get("prepare")
-        base = {
-            "status": "ready",
-            "reason": "",
-            "purpose": purpose,
-            "evidence": evidence if isinstance(evidence, str) else "",
-            "prepare": prepare if isinstance(prepare, str) else "",
-            "sql": "",
-            "row_count": 0,
-            "values": [],
-        }
+        base = _assessment(item, purpose=purpose, evidence=evidence, prepare=prepare)
+        described[item_id] = base
         blockers = [text.strip() for text in (item.get("blockers") or []) if isinstance(text, str) and text.strip()]
         if blockers:
             base["status"] = "blocked"
             base["reason"] = "；".join(blockers)
-            described[item_id] = base
             continue
         if prepare == "page":
             base["status"] = "blocked"
             base["reason"] = PAGE_BLOCK
-            described[item_id] = base
             continue
         if prepare == "sql":
             base["status"] = "blocked"
             base["reason"] = SQL_BLOCK
-            described[item_id] = base
             continue
         if evidence not in TABLE_EVIDENCE:
-            described[item_id] = base
             continue
         check = checks.get(item.get("check_id"))
         database = _database(item, check if isinstance(check, dict) else None, allowed)
@@ -322,20 +428,17 @@ def assess_items(plan: dict, *, allowed: list[str], columns_for, query) -> dict:
                 if not database
                 else f"数据计划「{item_id}」的 table 必须是标识符"
             )
-            described[item_id] = base
             continue
         try:
             live = columns_for(database, table)
         except (QueryError, OSError, ValueError) as exc:
             base["status"] = "blocked"
             base["reason"] = str(exc) or "查询失败"
-            described[item_id] = base
             continue
         resolved, names = _live_table(live, table)
         if not names:
             base["status"] = "blocked"
             base["reason"] = f"数据计划「{item_id}」的表 {table} 在库里不存在"
-            described[item_id] = base
             continue
         missing = [
             clause.get("column")
@@ -345,14 +448,19 @@ def assess_items(plan: dict, *, allowed: list[str], columns_for, query) -> dict:
         if missing:
             base["status"] = "blocked"
             base["reason"] = f"数据计划「{item_id}」的列 {'、'.join(str(column) for column in missing)} 不在表 {resolved} 里"
-            described[item_id] = base
             continue
+        extra, compiled, pending = _classify_needs(item, names)
         try:
-            sql = compile_select(item, check if isinstance(check, dict) else None, table=resolved, columns=names)
+            sql = compile_select(
+                item,
+                check if isinstance(check, dict) else None,
+                table=resolved,
+                columns=names,
+                extra_where=extra,
+            )
         except ValueError as exc:
             base["status"] = "blocked"
             base["reason"] = str(exc)
-            described[item_id] = base
             continue
         base["sql"] = sql
         select_sql[item_id] = sql
@@ -361,19 +469,19 @@ def assess_items(plan: dict, *, allowed: list[str], columns_for, query) -> dict:
         except (QueryError, OSError, ValueError) as exc:
             base["status"] = "blocked"
             base["reason"] = str(exc) or "查询失败"
-            described[item_id] = base
             continue
         if not isinstance(rows, list):
             rows = []
         base["row_count"] = len(rows)
+        base["queried_at"] = stamp
         if purpose == "expect_absent":
             if rows:
                 base["status"] = "blocked"
                 base["reason"] = (
                     f"数据计划「{item_id}」预期没有匹配行，{resolved} 上还有 {len(rows)} 行。这一条还不能跑。"
                 )
-            described[item_id] = base
-            if base["status"] == "ready":
+            else:
+                _settle_needs(base, compiled, pending)
                 _remember_values(test_values, item, [])
             continue
         values = _row_values(rows, item, check if isinstance(check, dict) else None)
@@ -385,60 +493,89 @@ def assess_items(plan: dict, *, allowed: list[str], columns_for, query) -> dict:
             base["reason"] = (
                 f"数据计划「{item_id}」没有查到行：{resolved} 上 {_where_text(item)}。这一条还不能跑。"
             )
-            described[item_id] = base
             continue
+        _settle_needs(base, compiled, pending)
         base["values"] = values
-        described[item_id] = base
         _remember_values(test_values, item, values)
     return {
         "strategy": "data_plan",
         "items": described,
         "test_values": test_values,
         "select_sql": select_sql,
-        "queried_at": timestamp(),
+        "queried_at": stamp,
     }
+
+
+def assign_leases(run_dir: Path, plan: dict, document: dict, query, columns_for) -> dict:
+    """分配前再核对一遍，并把还对得上的业务对象占住。占不到就换下一条。"""
+    _fill_leases(run_dir, plan, document, query, columns_for, refreshing=False)
+    return document
+
+
+def refresh_leases(run_dir: Path, plan: dict, document: dict, query, columns_for) -> str:
+    """关键提交前再核对。变了就释放并重新检索。返回空字符串表示可以沿用。"""
+    return _fill_leases(run_dir, plan, document, query, columns_for, refreshing=True)
+
+
+def recheck_before_submit(run_dir: Path, case: dict, query, *, columns_for=None) -> str:
+    """提交前核对这条用例占着的对象。没有占用记录就不动它。"""
+    document = _read_baseline(run_dir)
+    holds = document.get("leases") if isinstance(document, dict) else None
+    if not isinstance(holds, list) or not any(isinstance(item, dict) and item.get("status") == "held" for item in holds):
+        return ""
+    plan_id = case.get("data_plan_id") if isinstance(case, dict) and isinstance(case.get("data_plan_id"), str) else ""
+    check_id = case.get("check_id") if isinstance(case, dict) and isinstance(case.get("check_id"), str) else ""
+    relevant = [
+        item for item in holds
+        if isinstance(item, dict) and item.get("status") == "held"
+        and (item.get("item_id") == plan_id or (check_id and item.get("check_id") == check_id))
+    ]
+    if not relevant:
+        return ""
+    from qa_platform.runner.baseline import _load_plan
+
+    plan = _load_plan(run_dir) or {}
+    if columns_for is None:
+        if query is None:
+            return "分配前没有核对到这条数据，未提交"
+        columns_for = _columns_using(query)
+    try:
+        result = refresh_leases(run_dir, plan, document, query, columns_for)
+    except (QueryError, OSError, ValueError):
+        return "分配前没有核对到这条数据，未提交"
+    write_json(run_dir / "baseline.json", document)
+    return result
 
 
 def ensure_assessed(run_dir: Path, *, executor=None) -> int:
     """批准后的新方案按数据计划核对。有能跑的用例就返回 0，整次都没有就阻塞。"""
-    from qa_platform.runner.baseline import _column_sql, _load_plan, _schema_sql, choose_table
+    from qa_platform.runner.baseline import _load_plan
 
     state = read_state(run_dir)
     plan = _load_plan(run_dir) or {}
     state["stage"] = "baseline"
     state["review"] = None
     write_json(run_dir / "state.json", state)
+    allowed = [item for item in state.get("allowed_databases") or [] if isinstance(item, str)]
     existing = _read_baseline(run_dir)
     if isinstance(existing, dict) and existing.get("strategy") == "data_plan" and isinstance(existing.get("items"), dict):
         document = existing
+        if isinstance(document.get("leases"), list) and document["leases"]:
+            columns_for, query = _schema_readers(run_dir, allowed, executor)
+            refresh_leases(run_dir, plan, document, query, columns_for)
+            write_json(run_dir / "baseline.json", document)
     else:
-        allowed = [item for item in state.get("allowed_databases") or [] if isinstance(item, str)]
-
-        def columns_for(database: str, table: str):
-            found = read_only_query(
-                database, _schema_sql(database, table),
-                allowed=allowed, run_dir=run_dir, executor=executor,
-            )
-            chosen = choose_table(table, found)
-            if not chosen:
-                return None
-            rows = read_only_query(
-                database, _column_sql(database, chosen),
-                allowed=allowed, run_dir=run_dir, executor=executor,
-            )
-            names = [str(row.get("COLUMN_NAME") or "") for row in rows if row.get("COLUMN_NAME")]
-            if not names:
-                return None
-            return {"table": chosen, "columns": names}
-
-        def query(database: str, sql: str):
-            return read_only_query(
-                database, sql, allowed=allowed, run_dir=run_dir, executor=executor,
-            )
-
+        columns_for, query = _schema_readers(run_dir, allowed, executor)
         note(run_dir, step="基线", basis="正在按数据计划做只读核对")
         document = assess_items(plan, allowed=allowed, columns_for=columns_for, query=query)
+        assign_leases(run_dir, plan, document, query, columns_for)
         write_json(run_dir / "baseline.json", document)
+        held = [
+            item for item in (document.get("leases") or [])
+            if isinstance(item, dict) and item.get("status") == "held"
+        ]
+        if held:
+            note(run_dir, step="基线", basis=f"已占用 {len(held)} 条数据")
     ready, blocked = _split_cases(plan, document)
     _write_blocked(run_dir, blocked)
     if ready:
@@ -455,6 +592,291 @@ def ensure_assessed(run_dir: Path, *, executor=None) -> int:
     write_json(run_dir / "state.json", fresh)
     record(run_dir, exit_code=2, event_status="阻塞", basis=basis, step="基线")
     return 2
+
+
+def _schema_readers(run_dir: Path, allowed: list[str], executor):
+    from qa_platform.runner.baseline import _column_sql, _schema_sql, choose_table
+
+    def columns_for(database: str, table: str):
+        found = read_only_query(
+            database, _schema_sql(database, table),
+            allowed=allowed, run_dir=run_dir, executor=executor,
+        )
+        chosen = choose_table(table, found)
+        if not chosen:
+            return None
+        rows = read_only_query(
+            database, _column_sql(database, chosen),
+            allowed=allowed, run_dir=run_dir, executor=executor,
+        )
+        names = [str(row.get("COLUMN_NAME") or "") for row in rows if row.get("COLUMN_NAME")]
+        if not names:
+            return None
+        return {"table": chosen, "columns": names}
+
+    def query(database: str, sql: str):
+        return read_only_query(
+            database, sql, allowed=allowed, run_dir=run_dir, executor=executor,
+        )
+
+    return columns_for, query
+
+
+def _columns_using(query):
+    from qa_platform.runner.baseline import _column_sql, _schema_sql, choose_table
+
+    def columns_for(database: str, table: str):
+        found = query(database, _schema_sql(database, table))
+        if not isinstance(found, list):
+            return None
+        chosen = choose_table(table, found)
+        if not chosen:
+            return None
+        rows = query(database, _column_sql(database, chosen))
+        if not isinstance(rows, list):
+            return None
+        names = [str(row.get("COLUMN_NAME") or "") for row in rows if isinstance(row, dict) and row.get("COLUMN_NAME")]
+        if not names:
+            return None
+        return {"table": chosen, "columns": names}
+
+    return columns_for
+
+
+def _fill_leases(run_dir: Path, plan: dict, document: dict, query, columns_for, *, refreshing: bool) -> str:
+    from qa_platform.runner.lease import HELD, business_id as clean_id
+    from qa_platform.runner.lease import claim, release, root_for, run_identity, scope_of, write_ledger
+
+    state = read_state(run_dir)
+    scope = scope_of(state)
+    run_id = run_identity(run_dir)
+    root = root_for(run_dir)
+    allowed = [item for item in state.get("allowed_databases") or [] if isinstance(item, str)]
+    checks = {
+        check.get("id"): check
+        for check in (plan.get("checks") or [])
+        if isinstance(check, dict) and isinstance(check.get("id"), str)
+    }
+    items = document.get("items") if isinstance(document.get("items"), dict) else {}
+    test_values = document.get("test_values") if isinstance(document.get("test_values"), dict) else {}
+    document["items"] = items
+    document["test_values"] = test_values
+    previous = [
+        record for record in (document.get("leases") or [])
+        if isinstance(record, dict) and record.get("status") == HELD
+    ]
+    outcome = ""
+    holds = []
+    for plan_item in _plan_items(plan):
+        item_id = _id(plan_item)
+        base = items.get(item_id)
+        if not isinstance(base, dict) or base.get("status") != "ready":
+            continue
+        if base.get("purpose") == "expect_absent" or base.get("evidence") not in TABLE_EVIDENCE:
+            continue
+        values = [text for raw in (base.get("values") or []) if (text := clean_id(raw))]
+        owned = [record for record in previous if record.get("item_id") == item_id]
+        if not values and not owned:
+            continue
+        check = checks.get(plan_item.get("check_id"))
+        check = check if isinstance(check, dict) else None
+        try:
+            ctx = _lease_context(plan_item, check, allowed, columns_for)
+        except (QueryError, OSError, ValueError) as exc:
+            outcome = _block_lease_item(base, test_values, plan_item, str(exc) or "查询失败", outcome, refreshing)
+            continue
+        if ctx is None:
+            continue
+        if refreshing and owned:
+            candidates = [str(record.get("business_id") or "") for record in owned]
+        else:
+            candidates = values
+        owned_by_id = {str(record.get("business_id") or ""): record for record in owned}
+        kept, item_holds, flags = _take_candidates(
+            plan_item, check, base, ctx, candidates, owned_by_id, query, scope, run_id, root,
+        )
+        if flags.get("error"):
+            outcome = _block_lease_item(base, test_values, plan_item, flags["error"], outcome, refreshing)
+            continue
+        if len(kept) < _minimum(plan_item):
+            exclude = set(candidates)
+            try:
+                more = _more_ids(query, base, plan_item, check, ctx["database"], exclude)
+                extra_kept, extra_holds, extra_flags = _take_candidates(
+                    plan_item, check, base, ctx, more, {}, query, scope, run_id, root,
+                )
+            except (QueryError, OSError, ValueError) as exc:
+                outcome = _block_lease_item(base, test_values, plan_item, str(exc) or "查询失败", outcome, refreshing)
+                continue
+            kept.extend(extra_kept)
+            item_holds.extend(extra_holds)
+            flags["busy"] = flags.get("busy") or extra_flags.get("busy")
+            flags["changed"] = flags.get("changed") or extra_flags.get("changed")
+            if extra_flags.get("error"):
+                outcome = _block_lease_item(base, test_values, plan_item, extra_flags["error"], outcome, refreshing)
+                continue
+        if flags.get("changed"):
+            outcome = outcome or "这条数据已经变化，已释放并重新检索，未提交"
+        if len(kept) < _minimum(plan_item):
+            if flags.get("changed"):
+                reason = f"数据计划「{item_id}」的数据已经变化，没有可替换的候选。这一条还不能跑。"
+            elif flags.get("busy"):
+                reason = f"数据计划「{item_id}」正在被别的运行占用。这一条还不能跑。"
+                outcome = outcome or "这条数据正在被别的运行占用，未提交"
+            else:
+                reason = (
+                    f"数据计划「{item_id}」没有查到行：{ctx['table']} 上 {_where_text(plan_item)}。这一条还不能跑。"
+                )
+            _block_lease_item(base, test_values, plan_item, reason, outcome, refreshing)
+            continue
+        base["values"] = kept
+        _remember_values(test_values, plan_item, kept)
+        holds.extend(item_holds)
+    kept_keys = {(item.get("object_type"), item.get("business_id")) for item in holds}
+    for record in previous:
+        key = (record.get("object_type"), record.get("business_id"))
+        if key in kept_keys:
+            continue
+        release(
+            root,
+            system=str(record.get("system") or ""),
+            tenant=str(record.get("tenant") or ""),
+            store_id=str(record.get("store_id") or ""),
+            object_type=str(record.get("object_type") or ""),
+            business_id=str(record.get("business_id") or ""),
+            run_id=run_id,
+        )
+    document["leases"] = holds
+    write_ledger(run_dir, holds)
+    return outcome
+
+
+def _block_lease_item(base: dict, test_values: dict, plan_item: dict, reason: str, outcome: str, refreshing: bool) -> str:
+    base["status"] = "blocked"
+    base["reason"] = reason
+    base["values"] = []
+    _remember_values(test_values, plan_item, [])
+    if refreshing and "变化" in reason and not outcome:
+        return "这条数据已经变化，已释放并重新检索，未提交"
+    if refreshing and "占用" in reason and not outcome:
+        return "这条数据正在被别的运行占用，未提交"
+    return outcome
+
+
+def _lease_context(plan_item: dict, check: dict | None, allowed: list[str], columns_for):
+    database = _database(plan_item, check, allowed)
+    table = plan_item.get("table") if isinstance(plan_item.get("table"), str) else ""
+    if not database or IDENT.fullmatch(table or "") is None:
+        return None
+    live = columns_for(database, table)
+    resolved, names = _live_table(live, table)
+    if not names or IDENT.fullmatch(resolved) is None:
+        return None
+    identifier = _identifier_column(plan_item, check)
+    if identifier not in names:
+        return None
+    shown = [identifier]
+    if isinstance(check, dict) and isinstance(check.get("state_field"), str):
+        field = check["state_field"]
+        if field != identifier and field in names and IDENT.fullmatch(field):
+            shown.append(field)
+    return {"database": database, "table": resolved, "columns": names, "identifier": identifier, "shown": shown}
+
+
+def _take_candidates(plan_item, check, base, ctx, candidates, owned_by_id, query, scope, run_id, root):
+    from qa_platform.runner.lease import HELD, business_id as clean_id, claim
+
+    kept = []
+    holds = []
+    flags = {"busy": False, "changed": False, "error": ""}
+    seen = set()
+    item_id = _id(plan_item)
+    check_id = plan_item.get("check_id") if isinstance(plan_item.get("check_id"), str) else ""
+    for raw in candidates:
+        ident = clean_id(raw)
+        if not ident or ident in seen:
+            continue
+        seen.add(ident)
+        try:
+            current = _snapshot(query, plan_item, check, ctx, ident)
+        except (QueryError, OSError, ValueError) as exc:
+            flags["error"] = str(exc) or "查询失败"
+            return kept, holds, flags
+        previous = owned_by_id.get(ident)
+        if current is None or (previous and not _same_state(previous.get("pre_state"), current)):
+            flags["changed"] = True
+            continue
+        record = claim(
+            root,
+            system=scope["system"],
+            tenant=scope["tenant"],
+            store_id=scope["store_id"],
+            object_type=ctx["table"],
+            business_id=ident,
+            run_id=run_id,
+            pre_state=current,
+        )
+        if record.get("run_id") != run_id or record.get("status") != HELD:
+            flags["busy"] = True
+            continue
+        kept.append(ident)
+        holds.append({
+            **record,
+            "item_id": item_id,
+            "check_id": check_id,
+            "database": ctx["database"],
+        })
+    return kept, holds, flags
+
+
+def _snapshot(query, plan_item, check, ctx, business_id: str):
+    sql = compile_select(
+        plan_item,
+        check,
+        table=ctx["table"],
+        columns=ctx["columns"],
+        extra_where=[{"column": ctx["identifier"], "op": "eq", "value": business_id}],
+        include=ctx["shown"],
+    )
+    rows = query(ctx["database"], sql)
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        return None
+    frozen = {}
+    for column in ctx["shown"]:
+        raw = rows[0].get(column)
+        frozen[column] = "" if raw is None else str(raw).strip()
+    return frozen
+
+
+def _more_ids(query, base, plan_item, check, database: str, exclude: set[str]) -> list[str]:
+    sql = base.get("sql") if isinstance(base, dict) else ""
+    if not isinstance(sql, str) or not sql.strip():
+        return []
+    rows = query(database, sql)
+    if not isinstance(rows, list):
+        return []
+    found = []
+    for text in _row_values(rows, plan_item, check):
+        if text in exclude or text in found:
+            continue
+        found.append(text)
+    return found
+
+
+def _same_state(previous, current) -> bool:
+    if not isinstance(previous, dict) or not previous or not isinstance(current, dict):
+        return False
+    for key, value in previous.items():
+        if str(current.get(key) or "").strip() != str(value or "").strip():
+            return False
+    return True
+
+
+def _minimum(item: dict) -> int:
+    minimum = item.get("min_rows")
+    if isinstance(minimum, bool) or not isinstance(minimum, int) or minimum < 1:
+        return 1
+    return minimum
 
 
 def _items(doc: dict) -> dict[str, dict]:
@@ -657,17 +1079,160 @@ def _has_steps(case: dict) -> bool:
     return isinstance(steps, list) and any(isinstance(step, dict) for step in steps)
 
 
-def _check_columns(check: dict | None) -> list[str]:
-    if not isinstance(check, dict):
+def _assessment(item: dict, *, purpose: str, evidence, prepare) -> dict:
+    """先把条件和关联记成未核验。查通之后再改已编译的 needs。"""
+    return {
+        "status": "ready",
+        "reason": "",
+        "purpose": purpose,
+        "evidence": evidence if isinstance(evidence, str) else "",
+        "prepare": prepare if isinstance(prepare, str) else "",
+        "sources": _cited_sources(item),
+        "needs_checked": [],
+        "needs_unchecked": _unchecked_needs(item),
+        "relations": _registered_relations(item),
+        "sql": "",
+        "row_count": 0,
+        "values": [],
+    }
+
+
+def _unchecked_needs(item: dict) -> list[dict]:
+    needs = item.get("needs")
+    if not isinstance(needs, list):
         return []
-    columns = []
-    for column in check.get("pk") or []:
-        if isinstance(column, str) and column not in columns:
-            columns.append(column)
-    state_field = check.get("state_field")
-    if isinstance(state_field, str) and state_field and state_field not in columns:
-        columns.append(state_field)
-    return columns
+    found = []
+    for need in needs:
+        if isinstance(need, dict):
+            found.append(_need_view(need, checked=False))
+        else:
+            found.append({"text": "", "source": "", "reason": UNCHECKED})
+    return found
+
+
+def _settle_needs(base: dict, compiled: list[dict], pending: list[dict]) -> None:
+    base["needs_checked"] = [_need_view(need, checked=True) for need in compiled]
+    base["needs_unchecked"] = pending
+
+
+def _classify_needs(item: dict, columns: list[str]) -> tuple[list[dict], list[dict], list[dict]]:
+    """能变成只读条件的 needs 返回子句。其余保持未核验，不让整条因此失败。"""
+    clauses: list[dict] = []
+    compiled: list[dict] = []
+    pending: list[dict] = []
+    known = set(columns)
+    needs = item.get("needs") if isinstance(item.get("needs"), list) else []
+    for need in needs:
+        if not isinstance(need, dict):
+            pending.append({"text": "", "source": "", "reason": UNCHECKED})
+            continue
+        clause = _need_clause(item, need, known)
+        if clause is None:
+            pending.append(_need_view(need, checked=False))
+            continue
+        clauses.append(clause)
+        compiled.append(need)
+    return clauses, compiled, pending
+
+
+def _need_view(need: dict, *, checked: bool) -> dict:
+    text = need.get("text") if isinstance(need.get("text"), str) else ""
+    source = need.get("source") if isinstance(need.get("source"), str) else ""
+    view = {"text": text, "source": source, "reason": "已核验" if checked else UNCHECKED}
+    if checked:
+        column = need.get("column")
+        op = need.get("op")
+        if isinstance(column, str):
+            view["column"] = column
+        if isinstance(op, str):
+            view["op"] = op
+    return view
+
+
+def _need_clause(item: dict, need: dict, known: set[str]) -> dict | None:
+    column = need.get("column")
+    op = need.get("op")
+    if not isinstance(column, str) or IDENT.fullmatch(column) is None or column not in known:
+        return None
+    if op not in OPS:
+        return None
+    if op == "is_null" and "value" in need and need.get("value") is not None:
+        return None
+    clause = {"column": column, "op": op}
+    if "value" in need:
+        clause["value"] = need.get("value")
+    try:
+        _clause_sql(item, column, op, clause)
+    except ValueError:
+        return None
+    return clause
+
+
+def _relation_errors(label: str, item: dict) -> list[str]:
+    if "relations" not in item:
+        return []
+    relations = item.get("relations")
+    if not isinstance(relations, list):
+        return [f"数据计划「{label}」的 relations 必须是数组"]
+    errors = []
+    for entry in relations:
+        if isinstance(entry, str) and entry.strip():
+            continue
+        if isinstance(entry, dict) and any(
+            isinstance(entry.get(key), str) and entry.get(key).strip()
+            for key in ("name", "table", "text")
+        ):
+            continue
+        errors.append(f"数据计划「{label}」的 relations 要写关联名")
+    return errors
+
+
+def _registered_relations(item: dict) -> list[dict]:
+    relations = item.get("relations")
+    if not isinstance(relations, list):
+        return []
+    recorded = []
+    for entry in relations:
+        if isinstance(entry, str) and entry.strip():
+            recorded.append({"name": entry.strip(), "status": UNCHECKED})
+        elif isinstance(entry, dict):
+            name = ""
+            for key in ("name", "table", "text"):
+                value = entry.get(key)
+                if isinstance(value, str) and value.strip():
+                    name = value.strip()
+                    break
+            recorded.append({"name": name, "status": UNCHECKED})
+    return recorded
+
+
+def _cited_sources(item: dict) -> list[str]:
+    found: list[str] = []
+    for key in ("where", "needs"):
+        for entry in item.get(key) or []:
+            if not isinstance(entry, dict):
+                continue
+            source = entry.get("source")
+            if isinstance(source, str) and source.strip() and source not in found:
+                found.append(source.strip())
+    for entry in item.get("relations") or []:
+        if not isinstance(entry, dict):
+            continue
+        source = entry.get("source")
+        if isinstance(source, str) and source.strip() and source not in found:
+            found.append(source.strip())
+    return found
+
+
+def _identifier_column(item: dict, check: dict | None) -> str:
+    for clause in item.get("where") or []:
+        if isinstance(clause, dict) and clause.get("op") in {"eq", "in", "range"} and isinstance(clause.get("column"), str):
+            return clause["column"]
+    if isinstance(check, dict):
+        for column in check.get("pk") or []:
+            if isinstance(column, str) and column:
+                return column
+    return ""
 
 
 def _clause_sql(item: dict, column: str, op: str, clause: dict) -> str:
@@ -759,15 +1324,8 @@ def _live_table(live, planned: str) -> tuple[str, list[str]]:
 
 
 def _row_values(rows: list, item: dict, check: dict | None) -> list[str]:
-    column = ""
-    for clause in item.get("where") or []:
-        if isinstance(clause, dict) and clause.get("op") in {"eq", "in", "range"} and clause.get("column"):
-            column = str(clause["column"])
-            break
-    if not column:
-        for extra in _check_columns(check):
-            column = extra
-            break
+    """只留下用例要填的标识，不把整行写进基线。"""
+    column = _identifier_column(item, check)
     values: list[str] = []
     for row in rows:
         if not isinstance(row, dict) or not column:

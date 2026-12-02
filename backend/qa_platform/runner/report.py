@@ -700,6 +700,81 @@ def _case_section(run_dir: Path, case: dict) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _data_section(run_dir: Path, cases: list[dict]) -> str:
+    """造数单独成节，不占用例编号。没有准备文件时什么都不加。"""
+    document = _read_json(run_dir / "prep.json")
+    if document is None:
+        return ""
+    plan = document.get("plan") if isinstance(document.get("plan"), dict) else {}
+    steps = [step for step in (plan.get("steps") or []) if isinstance(step, dict)]
+    evidence = [item for item in (document.get("evidence") or []) if isinstance(item, dict)]
+    ok_steps = {str(item.get("step") or "") for item in evidence if item.get("ok") is True and item.get("step")}
+    produced = []
+    for item in document.get("produced") or []:
+        if not isinstance(item, dict) or isinstance(item.get("business_id"), bool):
+            continue
+        business_id = str(item.get("business_id") or "").strip()
+        if business_id:
+            produced.append(item)
+    status = str(document.get("status") or "")
+    lines = [
+        "## 数据",
+        "",
+        "造数不计入用例。上面各节才是验收覆盖。",
+        f"造数 {len(steps)} 步，验收 {len(cases)} 条。造数步数不进用例结果。",
+        "界面观察和截图写在上面各条验收里。",
+        "",
+        "用了这些数据：",
+    ]
+    if produced:
+        for item in produced:
+            lines.append(
+                f"- {item.get('object_type') or ''} {item.get('business_id')}，来自步骤 {item.get('step') or ''}"
+            )
+    else:
+        lines.append("- 这次没有写出业务单号")
+    lines.extend(["", "为什么符合："])
+    relations = [item for item in (plan.get("relations") or []) if isinstance(item, dict)]
+    if not relations:
+        lines.append("- 计划没有写关联说明")
+    for item in relations:
+        text = str(item.get("text") or "").strip() or "关联条件"
+        step_id = str(item.get("step") or "")
+        checked = status == "ready" or (bool(step_id) and step_id in ok_steps)
+        lines.append(f"- {text}：{'已核对' if checked else '未核验'}")
+    lines.extend(["", "执行前："])
+    if not steps:
+        lines.append("- 没有造数步骤")
+    for step in steps:
+        step_id = str(step.get("id") or "")
+        title = str(step.get("title") or step_id or "步骤")
+        lines.append(f"- {title}：{'已核对' if step_id and step_id in ok_steps else '未完成'}")
+    lines.extend(["", "执行后："])
+    if not cases:
+        lines.append("- 还没有验收步骤")
+    for case in cases:
+        lines.append(
+            f"- {_case_id(case)}：操作前 {_snap(case.get('state_before'))}，操作后 {_snap(case.get('state_after'))}"
+        )
+    disposition = _read_json(run_dir / "disposition.json") or {}
+    head = str(disposition.get("status") or "").strip() or "未记录"
+    action = str(disposition.get("action") or "").strip()
+    if action:
+        head = f"{head} {action}"
+    reason = str(disposition.get("reason") or "").strip() or "还没有处置记录"
+    lines.extend(["", "处置：", f"- {head}。{reason}", "", "代码来源："])
+    sources: list[str] = []
+    plan_doc = _read_json(run_dir / "plan.json") or {}
+    for check in plan_doc.get("checks") or []:
+        if not isinstance(check, dict):
+            continue
+        source = str(check.get("source") or "").strip()
+        if source and source not in sources:
+            sources.append(source)
+    lines.extend(f"- {item}" for item in sources) if sources else lines.append("- 计划没有写代码出处")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def _markdown(run_dir: Path, cases: list[dict]) -> str:
     state = read_state(run_dir)
     requirement = state.get("requirement") if isinstance(state.get("requirement"), dict) else {}
@@ -716,6 +791,9 @@ def _markdown(run_dir: Path, cases: list[dict]) -> str:
     ordered = sorted(cases, key=lambda item: str(item.get("case_id") or item.get("id") or ""))
     for case in ordered:
         lines.append(_case_section(run_dir, case).rstrip())
+    data = _data_section(run_dir, ordered)
+    if data:
+        lines.append(data.rstrip())
     return "\n".join(lines).rstrip() + "\n"
 
 
