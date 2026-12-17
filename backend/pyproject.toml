@@ -20,6 +20,9 @@ build-backend = "setuptools.build_meta"
 where = ["."]
 include = ["qa_platform*"]
 
+[tool.setuptools.package-data]
+"qa_platform.data_builder" = ["catalog/*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

@@ -196,13 +196,26 @@ function token(): string {
   return document.querySelector<HTMLMetaElement>('meta[name="qa-token"]')?.content ?? "";
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+function apiRequest(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set("X-QA-Token", token());
   if (init.body != null && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const response = await fetch(path, { ...init, headers });
+  return fetch(path, { ...init, headers });
+}
+
+export async function apiBlob(path: string): Promise<Blob> {
+  const response = await apiRequest(path);
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    throw new ApiError(response.status, body);
+  }
+  return response.blob();
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await apiRequest(path, init);
   if (response.status === 204) {
     return undefined as T;
   }

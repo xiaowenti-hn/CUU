@@ -1,0 +1,386 @@
+{
+  "id": "sit_basic_order_v1",
+  "version": "1.1",
+  "name": "SIT基础档案、库存余额与新建订单",
+  "database": "oms3_sit_biz",
+  "goal": "仅生成基础数据及订单新建SQL，写入由使用者执行",
+  "roots": [
+    "order_detail",
+    "order_sub",
+    "payment",
+    "stock"
+  ],
+  "objects": {
+    "express": {
+      "ontology": "base_express",
+      "table": "oms_express",
+      "primary_key": "express_id",
+      "count": "one",
+      "code_suffix": "E",
+      "code_field": "express_code",
+      "mode": "reuse",
+      "requires": [],
+      "dependency_paths": {}
+    },
+    "warehouse": {
+      "ontology": "oms_warehouse",
+      "table": "oms_warehouse",
+      "primary_key": "warehouse_id",
+      "count": "one",
+      "code_suffix": "W",
+      "code_field": "warehouse_code",
+      "mode": "new",
+      "requires": [],
+      "dependency_paths": {},
+      "initial_defaults": {
+        "warehouse_type": 1
+      }
+    },
+    "virtual_warehouse": {
+      "ontology": "oms_virtual_warehouse",
+      "table": "oms_virtual_warehouse",
+      "primary_key": "virtual_warehouse_id",
+      "count": "one",
+      "code_suffix": "V",
+      "code_field": "virtual_warehouse_code",
+      "mode": "new",
+      "requires": [
+        "warehouse"
+      ],
+      "dependency_paths": {
+        "warehouse": [
+          [
+            "oms_virtual_warehouse",
+            "oms_warehouse"
+          ]
+        ]
+      },
+      "initial_defaults": {
+        "virtual_warehouse_type": 1
+      }
+    },
+    "product": {
+      "ontology": "oms_product",
+      "table": "oms_product",
+      "primary_key": "product_id",
+      "count": "one",
+      "code_suffix": "P",
+      "code_field": "product_code",
+      "mode": "new",
+      "requires": [],
+      "dependency_paths": {},
+      "initial_defaults": {
+        "product_type": 1
+      },
+      "sample": {
+        "fields": [
+          "product_sync_status"
+        ],
+        "filters": {
+          "product_type": 1,
+          "is_enable": 1
+        }
+      }
+    },
+    "sku": {
+      "ontology": "oms_product_sku",
+      "table": "oms_product_sku",
+      "primary_key": "sku_id",
+      "count": "sku_count",
+      "code_suffix": "S",
+      "code_field": "sku_code",
+      "mode": "new",
+      "requires": [
+        "product"
+      ],
+      "dependency_paths": {
+        "product": [
+          [
+            "oms_product",
+            "oms_product_sku"
+          ]
+        ]
+      }
+    },
+    "express_strategy": {
+      "ontology": "base_express_strategy",
+      "table": "oms_express_strategy",
+      "primary_key": "express_strategy_id",
+      "count": "one",
+      "code_suffix": "ES",
+      "code_field": null,
+      "mode": "new",
+      "requires": [
+        "express"
+      ],
+      "dependency_paths": {
+        "express": [
+          [
+            "base_express_strategy",
+            "base_express"
+          ]
+        ]
+      }
+    },
+    "dispatch_strategy": {
+      "ontology": "base_stock_dispatch_strategy",
+      "table": "oms_stock_dispatch_strategy",
+      "primary_key": "stock_dispatch_strategy_id",
+      "count": "one",
+      "code_suffix": "DS",
+      "code_field": null,
+      "mode": "new",
+      "requires": [
+        "warehouse",
+        "virtual_warehouse",
+        "express_strategy"
+      ],
+      "dependency_paths": {
+        "warehouse": [
+          [
+            "base_stock_dispatch_strategy",
+            "base_stock_dispatch_rule"
+          ],
+          [
+            "base_stock_dispatch_rule",
+            "oms_warehouse"
+          ]
+        ],
+        "virtual_warehouse": [
+          [
+            "base_stock_dispatch_strategy",
+            "base_stock_dispatch_rule"
+          ],
+          [
+            "base_stock_dispatch_rule",
+            "oms_virtual_warehouse"
+          ]
+        ],
+        "express_strategy": [
+          [
+            "base_stock_dispatch_strategy",
+            "base_stock_dispatch_rule"
+          ],
+          [
+            "base_stock_dispatch_rule",
+            "base_express_strategy"
+          ]
+        ]
+      }
+    },
+    "store": {
+      "ontology": "base_store",
+      "table": "oms_store",
+      "primary_key": "store_id",
+      "count": "one",
+      "code_suffix": "T",
+      "code_field": "store_code",
+      "mode": "new",
+      "initial_defaults": {
+        "mall_type": 1001
+      },
+      "requires": [
+        "dispatch_strategy"
+      ],
+      "dependency_paths": {
+        "dispatch_strategy": [
+          [
+            "base_store",
+            "base_stock_dispatch_strategy"
+          ]
+        ]
+      }
+    },
+    "stock": {
+      "ontology": "oms_stock",
+      "table": "oms_stock",
+      "primary_key": "stock_id",
+      "count": "sku_count",
+      "code_suffix": "K",
+      "code_field": null,
+      "mode": "new",
+      "requires": [
+        "sku",
+        "warehouse",
+        "virtual_warehouse"
+      ],
+      "dependency_paths": {
+        "sku": [
+          [
+            "oms_stock",
+            "oms_product_sku"
+          ]
+        ],
+        "warehouse": [
+          [
+            "oms_stock",
+            "oms_warehouse"
+          ]
+        ],
+        "virtual_warehouse": [
+          [
+            "oms_stock",
+            "oms_virtual_warehouse"
+          ]
+        ]
+      }
+    },
+    "order": {
+      "ontology": "oms_sales_order",
+      "table": "oms_sales_order",
+      "primary_key": "sales_order_id",
+      "count": "order_count",
+      "code_suffix": "O",
+      "code_field": "sales_order_code",
+      "mode": "new",
+      "requires": [
+        "store"
+      ],
+      "dependency_paths": {
+        "store": [
+          [
+            "oms_sales_order",
+            "base_store"
+          ]
+        ]
+      },
+      "initial_defaults": {
+        "version": 1,
+        "status": 1,
+        "pay_status": 3,
+        "refund_status": 1,
+        "delivery_status": 1,
+        "dispatch_status": 1,
+        "mall_sales_order_status": 20
+      },
+      "sample": {
+        "fields": [
+          "pay_status",
+          "refund_status",
+          "delivery_status",
+          "dispatch_status",
+          "mall_sales_order_status"
+        ],
+        "filters": {
+          "status": 1
+        }
+      }
+    },
+    "order_sub": {
+      "ontology": "oms_sales_order_sub",
+      "table": "oms_sales_order_sub",
+      "primary_key": "sales_order_id",
+      "count": "order_count",
+      "code_suffix": "U",
+      "code_field": null,
+      "mode": "new",
+      "requires": [
+        "order"
+      ],
+      "dependency_paths": {
+        "order": [
+          [
+            "oms_sales_order",
+            "oms_sales_order_sub"
+          ]
+        ]
+      },
+      "shared_identity": "order",
+      "initial_defaults": {
+        "create_type": 3,
+        "sales_order_type": 1
+      }
+    },
+    "order_detail": {
+      "ontology": "oms_sales_order_detail",
+      "table": "oms_sales_order_detail",
+      "primary_key": "sales_order_detail_id",
+      "count": "order_count",
+      "code_suffix": "D",
+      "code_field": null,
+      "mode": "new",
+      "requires": [
+        "order",
+        "sku"
+      ],
+      "dependency_paths": {
+        "order": [
+          [
+            "oms_sales_order",
+            "oms_sales_order_detail"
+          ]
+        ],
+        "sku": [
+          [
+            "oms_sales_order_detail",
+            "oms_product_sku"
+          ]
+        ]
+      },
+      "initial_defaults": {
+        "status": 2,
+        "sales_order_detail_type": 2,
+        "sales_order_detail_refund_status": 1,
+        "mall_sales_order_detail_status": 30
+      },
+      "sample": {
+        "fields": [
+          "sales_order_detail_refund_status",
+          "mall_sales_order_detail_status"
+        ],
+        "filters": {
+          "status": 2,
+          "sales_order_detail_type": 2
+        }
+      }
+    },
+    "payment": {
+      "ontology": "sales_order_payment",
+      "table": "oms_sales_order_payment",
+      "primary_key": "sales_order_payment_id",
+      "count": "order_count",
+      "code_suffix": "Y",
+      "code_field": null,
+      "mode": "new",
+      "requires": [
+        "order"
+      ],
+      "dependency_paths": {
+        "order": [
+          [
+            "oms_sales_order",
+            "sales_order_payment"
+          ]
+        ]
+      },
+      "initial_defaults": {
+        "pay_type": 16
+      },
+      "sample": {
+        "fields": [
+          "pay_type"
+        ],
+        "filters": {}
+      }
+    }
+  },
+  "rules": {
+    "id_start_gap": 1000,
+    "money_source": "sku.selling_price",
+    "discount": 0,
+    "freight": 0,
+    "tax": 0,
+    "stock": "balance_only",
+    "receiver": "required_only_or_explicit_address",
+    "post_creation_business": false
+  },
+  "initial_values_provenance": {
+    "date": "2026-12-10",
+    "database": "oms3_sit_biz",
+    "store": "平台类型取 MallType.TAOBAO(1001)。商城应用实时从 oms3_sit_admin.admin_mall_app 查询启用且匹配平台的记录。",
+    "order": "本轮只读查询状态1样本，pay=3/refund=1/delivery=1/dispatch=1/mall=20",
+    "detail": "本轮状态2普通明细样本，refund=1/mall=30",
+    "create_type": "本地SalesOrderCreateType枚举MANUAL=3；本轮SIT新建样本亦有create_type=3",
+    "fallback": "仅使用这些已记录的初始默认；新增未知必填字段需显式initial_values"
+  }
+}

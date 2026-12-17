@@ -1,0 +1,2878 @@
+{
+  "version": "sit-2026-12-10-v0.3",
+  "source_spaces": [
+    15,
+    18,
+    19
+  ],
+  "read_only_snapshot": true,
+  "nodes": [
+    {
+      "key": "base_store",
+      "name": "店铺",
+      "nodeType": "Object",
+      "definition": "店铺，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "store_id"
+      ],
+      "properties": [
+        {
+          "cn": "店铺id",
+          "field": "store_id",
+          "type": "string"
+        },
+        {
+          "cn": "店铺编码",
+          "field": "store_code",
+          "type": "string"
+        },
+        {
+          "cn": "店铺名称",
+          "field": "store_name",
+          "type": "string"
+        },
+        {
+          "cn": "是否启用",
+          "field": "is_enable",
+          "type": "boolean"
+        },
+        {
+          "cn": "商城类型",
+          "field": "mall_type",
+          "type": "number"
+        },
+        {
+          "cn": "setting_json",
+          "field": "setting_json",
+          "type": "string"
+        }
+      ],
+      "candidate_table": "oms_store",
+      "datasourceId": null,
+      "source_space": 15,
+      "source_key": "base_store",
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "oms_warehouse",
+      "name": "实体仓",
+      "nodeType": "Object",
+      "definition": "实体仓，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "warehouse_id"
+      ],
+      "properties": [
+        {
+          "cn": "仓库id",
+          "field": "warehouse_id",
+          "type": "string"
+        },
+        {
+          "cn": "仓库代码",
+          "field": "warehouse_code",
+          "type": "string"
+        },
+        {
+          "cn": "仓库名称",
+          "field": "warehouse_name",
+          "type": "string"
+        },
+        {
+          "cn": "是否启用",
+          "field": "is_enable",
+          "type": "boolean"
+        },
+        {
+          "cn": "仓库类型",
+          "field": "warehouse_type",
+          "type": "number"
+        },
+        {
+          "cn": "是否允许配货",
+          "field": "is_stock_available",
+          "type": "boolean"
+        },
+        {
+          "cn": "入库类型订单允许手工入库",
+          "field": "is_manual_in_stock",
+          "type": "boolean"
+        },
+        {
+          "cn": "仓库应用id",
+          "field": "wms_app_id",
+          "type": "string"
+        }
+      ],
+      "candidate_table": "oms_warehouse",
+      "datasourceId": null,
+      "source_space": 19,
+      "source_key": "oms_warehouse",
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "oms_virtual_warehouse",
+      "name": "虚拟仓",
+      "nodeType": "Object",
+      "definition": "虚拟仓，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "virtual_warehouse_id"
+      ],
+      "properties": [
+        {
+          "cn": "虚拟仓id",
+          "field": "virtual_warehouse_id",
+          "type": "string"
+        },
+        {
+          "cn": "虚拟仓编码",
+          "field": "virtual_warehouse_code",
+          "type": "string"
+        },
+        {
+          "cn": "虚拟仓名称",
+          "field": "virtual_warehouse_name",
+          "type": "string"
+        },
+        {
+          "cn": "物理仓id",
+          "field": "warehouse_id",
+          "type": "string"
+        },
+        {
+          "cn": "虚拟仓类型",
+          "field": "virtual_warehouse_type",
+          "type": "number"
+        },
+        {
+          "cn": "是否启用",
+          "field": "is_enable",
+          "type": "boolean"
+        }
+      ],
+      "candidate_table": "oms_virtual_warehouse",
+      "datasourceId": null,
+      "source_space": 19,
+      "source_key": "oms_virtual_warehouse",
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "oms_product",
+      "name": "商品",
+      "nodeType": "Object",
+      "definition": "商品，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "product_id"
+      ],
+      "properties": [
+        {
+          "cn": "商品id",
+          "field": "product_id",
+          "type": "string"
+        },
+        {
+          "cn": "商品编码",
+          "field": "product_code",
+          "type": "string"
+        },
+        {
+          "cn": "商品名称",
+          "field": "product_name",
+          "type": "string"
+        },
+        {
+          "cn": "商品类型",
+          "field": "product_type",
+          "type": "number"
+        },
+        {
+          "cn": "是否启用",
+          "field": "is_enable",
+          "type": "boolean"
+        },
+        {
+          "cn": "商品组id集合",
+          "field": "product_group_id",
+          "type": "string"
+        },
+        {
+          "cn": "分类id",
+          "field": "product_category_id",
+          "type": "string"
+        }
+      ],
+      "candidate_table": "oms_product",
+      "datasourceId": null,
+      "source_space": null,
+      "source_key": null,
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "oms_product_sku",
+      "name": "SKU",
+      "nodeType": "Object",
+      "definition": "SKU，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "sku_id"
+      ],
+      "properties": [
+        {
+          "cn": "商品规格id",
+          "field": "sku_id",
+          "type": "string"
+        },
+        {
+          "cn": "商品规格编码",
+          "field": "sku_code",
+          "type": "string"
+        },
+        {
+          "cn": "商品规格名称",
+          "field": "sku_name",
+          "type": "string"
+        },
+        {
+          "cn": "商品id",
+          "field": "product_id",
+          "type": "string"
+        },
+        {
+          "cn": "是否启用",
+          "field": "is_enable",
+          "type": "boolean"
+        },
+        {
+          "cn": "销售价",
+          "field": "selling_price",
+          "type": "number"
+        },
+        {
+          "cn": "成本价",
+          "field": "cost_price",
+          "type": "number"
+        },
+        {
+          "cn": "重量",
+          "field": "weight",
+          "type": "number"
+        },
+        {
+          "cn": "体积",
+          "field": "volume",
+          "type": "number"
+        }
+      ],
+      "candidate_table": "oms_product_sku",
+      "datasourceId": null,
+      "source_space": 19,
+      "source_key": "oms_product_sku",
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "base_express",
+      "name": "快递",
+      "nodeType": "Object",
+      "definition": "快递，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "express_id"
+      ],
+      "properties": [
+        {
+          "cn": "快递id",
+          "field": "express_id",
+          "type": "string"
+        },
+        {
+          "cn": "快递编号",
+          "field": "express_code",
+          "type": "string"
+        },
+        {
+          "cn": "快递名称",
+          "field": "express_name",
+          "type": "string"
+        },
+        {
+          "cn": "是否启用",
+          "field": "is_enable",
+          "type": "boolean"
+        }
+      ],
+      "candidate_table": "oms_express",
+      "datasourceId": null,
+      "source_space": 15,
+      "source_key": "base_express",
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "base_express_strategy",
+      "name": "快递策略",
+      "nodeType": "Object",
+      "definition": "快递策略，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "express_strategy_id"
+      ],
+      "properties": [
+        {
+          "cn": "快递策略id",
+          "field": "express_strategy_id",
+          "type": "string"
+        },
+        {
+          "cn": "快递策略名称",
+          "field": "express_strategy_name",
+          "type": "string"
+        },
+        {
+          "cn": "策略设置",
+          "field": "setting_json",
+          "type": "string"
+        }
+      ],
+      "candidate_table": "oms_express_strategy",
+      "datasourceId": null,
+      "source_space": 15,
+      "source_key": "base_express_strategy",
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "base_stock_dispatch_strategy",
+      "name": "配货策略",
+      "nodeType": "Object",
+      "definition": "配货策略，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "stock_dispatch_strategy_id"
+      ],
+      "properties": [
+        {
+          "cn": "配货策略id",
+          "field": "stock_dispatch_strategy_id",
+          "type": "string"
+        },
+        {
+          "cn": "配货策略名称",
+          "field": "stock_dispatch_strategy_name",
+          "type": "string"
+        },
+        {
+          "cn": "是否启用",
+          "field": "is_enable",
+          "type": "boolean"
+        },
+        {
+          "cn": "策略设置",
+          "field": "setting_json",
+          "type": "string"
+        }
+      ],
+      "candidate_table": "oms_stock_dispatch_strategy",
+      "datasourceId": null,
+      "source_space": 15,
+      "source_key": "base_stock_dispatch_strategy",
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "oms_stock",
+      "name": "库存余额",
+      "nodeType": "Object",
+      "definition": "库存余额，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "stock_id"
+      ],
+      "properties": [
+        {
+          "cn": "库存id",
+          "field": "stock_id",
+          "type": "string"
+        },
+        {
+          "cn": "商品规格id",
+          "field": "sku_id",
+          "type": "string"
+        },
+        {
+          "cn": "实体仓id",
+          "field": "warehouse_id",
+          "type": "string"
+        },
+        {
+          "cn": "虚拟仓id",
+          "field": "virtual_warehouse_id",
+          "type": "string"
+        },
+        {
+          "cn": "数量",
+          "field": "quantity",
+          "type": "number"
+        },
+        {
+          "cn": "在途数量",
+          "field": "transit_quantity",
+          "type": "number"
+        },
+        {
+          "cn": "入库在途",
+          "field": "other_transit_quantity",
+          "type": "number"
+        },
+        {
+          "cn": "虚拟库存",
+          "field": "virtual_quantity",
+          "type": "number"
+        },
+        {
+          "cn": "是否锁库存",
+          "field": "is_lock_stock",
+          "type": "boolean"
+        }
+      ],
+      "candidate_table": "oms_stock",
+      "datasourceId": null,
+      "source_space": 19,
+      "source_key": "oms_stock",
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "oms_sales_order",
+      "name": "销售订单",
+      "nodeType": "Object",
+      "definition": "销售订单，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "sales_order_id"
+      ],
+      "properties": [
+        {
+          "cn": "销售单id",
+          "field": "sales_order_id",
+          "type": "string"
+        },
+        {
+          "cn": "销售单编码",
+          "field": "sales_order_code",
+          "type": "string"
+        },
+        {
+          "cn": "交易号",
+          "field": "trade_id",
+          "type": "string"
+        },
+        {
+          "cn": "店铺id",
+          "field": "store_id",
+          "type": "string"
+        },
+        {
+          "cn": "状态",
+          "field": "status",
+          "type": "number"
+        },
+        {
+          "cn": "支付状态",
+          "field": "pay_status",
+          "type": "number"
+        },
+        {
+          "cn": "退款状态",
+          "field": "refund_status",
+          "type": "number"
+        },
+        {
+          "cn": "配货状态",
+          "field": "dispatch_status",
+          "type": "number"
+        },
+        {
+          "cn": "发货状态",
+          "field": "delivery_status",
+          "type": "number"
+        },
+        {
+          "cn": "数量",
+          "field": "quantity",
+          "type": "number"
+        },
+        {
+          "cn": "实际金额",
+          "field": "actual_amount",
+          "type": "number"
+        },
+        {
+          "cn": "结算金额",
+          "field": "settlement_amount",
+          "type": "number"
+        },
+        {
+          "cn": "优惠金额",
+          "field": "discount_amount",
+          "type": "number"
+        }
+      ],
+      "candidate_table": "oms_sales_order",
+      "datasourceId": null,
+      "source_space": 19,
+      "source_key": "oms_sales_order",
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "oms_sales_order_detail",
+      "name": "订单明细",
+      "nodeType": "Object",
+      "definition": "订单明细，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "sales_order_detail_id"
+      ],
+      "properties": [
+        {
+          "cn": "明细id",
+          "field": "sales_order_detail_id",
+          "type": "string"
+        },
+        {
+          "cn": "销售单id",
+          "field": "sales_order_id",
+          "type": "string"
+        },
+        {
+          "cn": "商品规格id",
+          "field": "sku_id",
+          "type": "string"
+        },
+        {
+          "cn": "数量",
+          "field": "quantity",
+          "type": "number"
+        },
+        {
+          "cn": "状态",
+          "field": "status",
+          "type": "number"
+        },
+        {
+          "cn": "实际金额",
+          "field": "actual_amount",
+          "type": "number"
+        },
+        {
+          "cn": "结算金额",
+          "field": "settlement_amount",
+          "type": "number"
+        },
+        {
+          "cn": "优惠金额",
+          "field": "discount_amount",
+          "type": "number"
+        },
+        {
+          "cn": "是否已删除",
+          "field": "is_deleted",
+          "type": "boolean"
+        }
+      ],
+      "candidate_table": "oms_sales_order_detail",
+      "datasourceId": null,
+      "source_space": 15,
+      "source_key": "oms_sales_order_detail",
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "oms_sales_order_sub",
+      "name": "订单副表",
+      "nodeType": "Object",
+      "definition": "订单副表，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "sales_order_id"
+      ],
+      "properties": [
+        {
+          "cn": "销售单id",
+          "field": "sales_order_id",
+          "type": "string"
+        },
+        {
+          "cn": "创建类型",
+          "field": "create_type",
+          "type": "number"
+        },
+        {
+          "cn": "订单类型",
+          "field": "sales_order_type",
+          "type": "number"
+        },
+        {
+          "cn": "会员名称",
+          "field": "member_name",
+          "type": "string"
+        },
+        {
+          "cn": "是否不占用库存",
+          "field": "is_no_occupancy",
+          "type": "boolean"
+        }
+      ],
+      "candidate_table": "oms_sales_order_sub",
+      "datasourceId": null,
+      "source_space": null,
+      "source_key": null,
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "sales_order_payment",
+      "name": "订单支付",
+      "nodeType": "Object",
+      "definition": "订单支付，粒度为一条对应业务记录；附属表不能替代主对象",
+      "identity": [
+        "sales_order_payment_id"
+      ],
+      "properties": [
+        {
+          "cn": "销售单支付id",
+          "field": "sales_order_payment_id",
+          "type": "string"
+        },
+        {
+          "cn": "销售单id",
+          "field": "sales_order_id",
+          "type": "string"
+        },
+        {
+          "cn": "支付方式",
+          "field": "pay_type",
+          "type": "number"
+        },
+        {
+          "cn": "支付金额",
+          "field": "actual_amount",
+          "type": "number"
+        },
+        {
+          "cn": "币种名称",
+          "field": "currency_name",
+          "type": "string"
+        }
+      ],
+      "candidate_table": "oms_sales_order_payment",
+      "datasourceId": null,
+      "source_space": 18,
+      "source_key": "sales_order_payment",
+      "status": "结构已核实，模型草案未提交",
+      "basic_template_scope": "基础模板或语义支撑"
+    },
+    {
+      "key": "base_stock_dispatch_rule",
+      "name": "配货规则项",
+      "nodeType": "Concept",
+      "definition": "策略 JSON 数组元素，不能假定有独立表；序号仅在策略及观察版本内定位",
+      "identity": [
+        "strategy_id",
+        "observation_id",
+        "array_ordinal"
+      ],
+      "properties": [
+        {
+          "cn": "warehouse_id",
+          "field": "warehouse_id",
+          "type": "string"
+        },
+        {
+          "cn": "virtual_warehouse_id",
+          "field": "virtual_warehouse_id",
+          "type": "string"
+        },
+        {
+          "cn": "express_strategy_id",
+          "field": "express_strategy_id",
+          "type": "string"
+        },
+        {
+          "cn": "priority_no",
+          "field": "priority_no",
+          "type": "number"
+        }
+      ],
+      "datasourceId": null,
+      "source_space": 15,
+      "status": "结构及引用样本已核实，查询投影未接入",
+      "basic_template_scope": "基础模板或语义支撑"
+    }
+  ],
+  "relations": [
+    {
+      "fromKey": "base_store",
+      "toKey": "base_stock_dispatch_strategy",
+      "relType": "references",
+      "relLabel": "引用配货策略",
+      "cardinality": "多对一候选",
+      "data_join": "setting_json.$.stockStrategy = stock_dispatch_strategy_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB19_store_links"
+      ],
+      "status": "12/12样本引用匹配",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "base_stock_dispatch_strategy",
+      "toKey": "base_stock_dispatch_rule",
+      "relType": "aggregates",
+      "relLabel": "包含仓库规则",
+      "cardinality": "一对多",
+      "data_join": "setting_json.$.warehouses[*]",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB09_dispatch_json",
+        "DB17_dispatch_links"
+      ],
+      "status": "8策略展开12规则",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "base_stock_dispatch_rule",
+      "toKey": "oms_warehouse",
+      "relType": "references",
+      "relLabel": "指定实体仓",
+      "cardinality": "每规则至多一个候选",
+      "data_join": "JSON warehouseId=warehouse_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB17_dispatch_links"
+      ],
+      "status": "11/12匹配，一条引用为空",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "base_stock_dispatch_rule",
+      "toKey": "oms_virtual_warehouse",
+      "relType": "references",
+      "relLabel": "指定虚拟仓",
+      "cardinality": "每规则至多一个候选",
+      "data_join": "JSON virtualWarehouseId=virtual_warehouse_id，核对实体归属",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB17_dispatch_links"
+      ],
+      "status": "11/12匹配且归属一致",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "base_stock_dispatch_rule",
+      "toKey": "base_express_strategy",
+      "relType": "references",
+      "relLabel": "指定快递策略",
+      "cardinality": "每规则至多一个候选",
+      "data_join": "JSON expressStrategyId=express_strategy_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB17_dispatch_links"
+      ],
+      "status": "11/12匹配",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "base_express_strategy",
+      "toKey": "base_express",
+      "relType": "references",
+      "relLabel": "引用候选快递",
+      "cardinality": "一对多",
+      "data_join": "setting_json.$.expresses[*].expressId=express_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB10_express_json",
+        "DB18_express_links"
+      ],
+      "status": "8策略中4个有非空列表，5条引用均匹配启用快递",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "oms_virtual_warehouse",
+      "toKey": "oms_warehouse",
+      "relType": "references",
+      "relLabel": "归属实体仓",
+      "cardinality": "多对一",
+      "data_join": "warehouse_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB16_warehouse_links"
+      ],
+      "status": "20/20样本匹配",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "oms_product",
+      "toKey": "oms_product_sku",
+      "relType": "aggregates",
+      "relLabel": "包含SKU",
+      "cardinality": "一对多候选",
+      "data_join": "product_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB15_sku_links"
+      ],
+      "status": "20/20样本匹配且商品编码一致",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "oms_stock",
+      "toKey": "oms_product_sku",
+      "relType": "references",
+      "relLabel": "对应SKU",
+      "cardinality": "多对一",
+      "data_join": "sku_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB14_stock_links"
+      ],
+      "status": "30/30匹配",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "oms_stock",
+      "toKey": "oms_virtual_warehouse",
+      "relType": "references",
+      "relLabel": "位于虚拟仓",
+      "cardinality": "多对一",
+      "data_join": "virtual_warehouse_id，核对warehouse_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB14_stock_links"
+      ],
+      "status": "30/30匹配且归属一致",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "oms_stock",
+      "toKey": "oms_warehouse",
+      "relType": "references",
+      "relLabel": "归属实体仓",
+      "cardinality": "多对一",
+      "data_join": "warehouse_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB14_stock_links"
+      ],
+      "status": "30/30匹配",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "oms_sales_order",
+      "toKey": "base_store",
+      "relType": "references",
+      "relLabel": "归属店铺",
+      "cardinality": "多对一",
+      "data_join": "store_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB21_order_amounts"
+      ],
+      "status": "30/30匹配",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "oms_sales_order",
+      "toKey": "oms_sales_order_sub",
+      "relType": "aggregates",
+      "relLabel": "包含副表",
+      "cardinality": "零或一；模板要求一",
+      "data_join": "sales_order_id，副表以其为主键",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB04_indexes",
+        "DB13_order_bundle"
+      ],
+      "status": "30/30有副表",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "oms_sales_order",
+      "toKey": "oms_sales_order_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "cardinality": "一对多候选",
+      "data_join": "sales_order_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB13_order_bundle"
+      ],
+      "status": "30/30有明细",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "oms_sales_order",
+      "toKey": "sales_order_payment",
+      "relType": "aggregates",
+      "relLabel": "包含支付",
+      "cardinality": "一对多候选",
+      "data_join": "sales_order_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB13_order_bundle"
+      ],
+      "status": "30/30有支付",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    },
+    {
+      "fromKey": "oms_sales_order_detail",
+      "toKey": "oms_product_sku",
+      "relType": "references",
+      "relLabel": "引用SKU",
+      "cardinality": "可空的多对一逻辑引用",
+      "data_join": "非空sku_id=sku_id",
+      "condition": "按所列字段及范围成立，不根据同名字段推定",
+      "exceptions": "停用、历史引用、缺失与版本变化须单独核验",
+      "evidence": [
+        "DB03_columns",
+        "DB26_order_detail_values"
+      ],
+      "status": "近5单6行仅1行匹配，不可直接复用为正向模板",
+      "basic_template_usage": "按新建目标使用，字段约束与引用以目标库为准"
+    }
+  ],
+  "field_source_mapping": [
+    {
+      "ontology": "base_store",
+      "property": "store_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_store",
+      "column": "store_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_store",
+      "property": "store_code",
+      "database": "oms3_sit_biz",
+      "table": "oms_store",
+      "column": "store_code",
+      "raw_type": "varchar(50)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_store",
+      "property": "store_name",
+      "database": "oms3_sit_biz",
+      "table": "oms_store",
+      "column": "store_name",
+      "raw_type": "varchar(200)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_store",
+      "property": "is_enable",
+      "database": "oms3_sit_biz",
+      "table": "oms_store",
+      "column": "is_enable",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_store",
+      "property": "mall_type",
+      "database": "oms3_sit_biz",
+      "table": "oms_store",
+      "column": "mall_type",
+      "raw_type": "int",
+      "semantic_type": "number",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_store",
+      "property": "setting_json",
+      "database": "oms3_sit_biz",
+      "table": "oms_store",
+      "column": "setting_json",
+      "raw_type": "varchar(4048)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_warehouse",
+      "property": "warehouse_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_warehouse",
+      "column": "warehouse_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_warehouse",
+      "property": "warehouse_code",
+      "database": "oms3_sit_biz",
+      "table": "oms_warehouse",
+      "column": "warehouse_code",
+      "raw_type": "varchar(50)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_warehouse",
+      "property": "warehouse_name",
+      "database": "oms3_sit_biz",
+      "table": "oms_warehouse",
+      "column": "warehouse_name",
+      "raw_type": "varchar(50)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_warehouse",
+      "property": "is_enable",
+      "database": "oms3_sit_biz",
+      "table": "oms_warehouse",
+      "column": "is_enable",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_warehouse",
+      "property": "warehouse_type",
+      "database": "oms3_sit_biz",
+      "table": "oms_warehouse",
+      "column": "warehouse_type",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_warehouse",
+      "property": "is_stock_available",
+      "database": "oms3_sit_biz",
+      "table": "oms_warehouse",
+      "column": "is_stock_available",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_warehouse",
+      "property": "is_manual_in_stock",
+      "database": "oms3_sit_biz",
+      "table": "oms_warehouse",
+      "column": "is_manual_in_stock",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_warehouse",
+      "property": "wms_app_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_warehouse",
+      "column": "wms_app_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_virtual_warehouse",
+      "property": "virtual_warehouse_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_virtual_warehouse",
+      "column": "virtual_warehouse_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_virtual_warehouse",
+      "property": "virtual_warehouse_code",
+      "database": "oms3_sit_biz",
+      "table": "oms_virtual_warehouse",
+      "column": "virtual_warehouse_code",
+      "raw_type": "varchar(50)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_virtual_warehouse",
+      "property": "virtual_warehouse_name",
+      "database": "oms3_sit_biz",
+      "table": "oms_virtual_warehouse",
+      "column": "virtual_warehouse_name",
+      "raw_type": "varchar(50)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_virtual_warehouse",
+      "property": "warehouse_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_virtual_warehouse",
+      "column": "warehouse_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_virtual_warehouse",
+      "property": "virtual_warehouse_type",
+      "database": "oms3_sit_biz",
+      "table": "oms_virtual_warehouse",
+      "column": "virtual_warehouse_type",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_virtual_warehouse",
+      "property": "is_enable",
+      "database": "oms3_sit_biz",
+      "table": "oms_virtual_warehouse",
+      "column": "is_enable",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product",
+      "property": "product_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_product",
+      "column": "product_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product",
+      "property": "product_code",
+      "database": "oms3_sit_biz",
+      "table": "oms_product",
+      "column": "product_code",
+      "raw_type": "varchar(100)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product",
+      "property": "product_name",
+      "database": "oms3_sit_biz",
+      "table": "oms_product",
+      "column": "product_name",
+      "raw_type": "varchar(200)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product",
+      "property": "product_type",
+      "database": "oms3_sit_biz",
+      "table": "oms_product",
+      "column": "product_type",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product",
+      "property": "is_enable",
+      "database": "oms3_sit_biz",
+      "table": "oms_product",
+      "column": "is_enable",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product",
+      "property": "product_group_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_product",
+      "column": "product_group_id",
+      "raw_type": "varchar(300)",
+      "semantic_type": "string",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product",
+      "property": "product_category_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_product",
+      "column": "product_category_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product_sku",
+      "property": "sku_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_product_sku",
+      "column": "sku_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product_sku",
+      "property": "sku_code",
+      "database": "oms3_sit_biz",
+      "table": "oms_product_sku",
+      "column": "sku_code",
+      "raw_type": "varchar(100)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product_sku",
+      "property": "sku_name",
+      "database": "oms3_sit_biz",
+      "table": "oms_product_sku",
+      "column": "sku_name",
+      "raw_type": "varchar(200)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product_sku",
+      "property": "product_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_product_sku",
+      "column": "product_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product_sku",
+      "property": "is_enable",
+      "database": "oms3_sit_biz",
+      "table": "oms_product_sku",
+      "column": "is_enable",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product_sku",
+      "property": "selling_price",
+      "database": "oms3_sit_biz",
+      "table": "oms_product_sku",
+      "column": "selling_price",
+      "raw_type": "decimal(15,4)",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "金额币种与业务口径待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product_sku",
+      "property": "cost_price",
+      "database": "oms3_sit_biz",
+      "table": "oms_product_sku",
+      "column": "cost_price",
+      "raw_type": "decimal(15,4)",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "金额币种与业务口径待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product_sku",
+      "property": "weight",
+      "database": "oms3_sit_biz",
+      "table": "oms_product_sku",
+      "column": "weight",
+      "raw_type": "decimal(15,3)",
+      "semantic_type": "number",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "G（当前配置，DB20_global_flags）",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_product_sku",
+      "property": "volume",
+      "database": "oms3_sit_biz",
+      "table": "oms_product_sku",
+      "column": "volume",
+      "raw_type": "decimal(10,3)",
+      "semantic_type": "number",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "体积单位待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_express",
+      "property": "express_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_express",
+      "column": "express_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_express",
+      "property": "express_code",
+      "database": "oms3_sit_biz",
+      "table": "oms_express",
+      "column": "express_code",
+      "raw_type": "varchar(50)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_express",
+      "property": "express_name",
+      "database": "oms3_sit_biz",
+      "table": "oms_express",
+      "column": "express_name",
+      "raw_type": "varchar(50)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_express",
+      "property": "is_enable",
+      "database": "oms3_sit_biz",
+      "table": "oms_express",
+      "column": "is_enable",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_express_strategy",
+      "property": "express_strategy_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_express_strategy",
+      "column": "express_strategy_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_express_strategy",
+      "property": "express_strategy_name",
+      "database": "oms3_sit_biz",
+      "table": "oms_express_strategy",
+      "column": "express_strategy_name",
+      "raw_type": "varchar(50)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_express_strategy",
+      "property": "setting_json",
+      "database": "oms3_sit_biz",
+      "table": "oms_express_strategy",
+      "column": "setting_json",
+      "raw_type": "mediumtext",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_stock_dispatch_strategy",
+      "property": "stock_dispatch_strategy_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock_dispatch_strategy",
+      "column": "stock_dispatch_strategy_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_stock_dispatch_strategy",
+      "property": "stock_dispatch_strategy_name",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock_dispatch_strategy",
+      "column": "stock_dispatch_strategy_name",
+      "raw_type": "varchar(50)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_stock_dispatch_strategy",
+      "property": "is_enable",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock_dispatch_strategy",
+      "column": "is_enable",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_stock_dispatch_strategy",
+      "property": "setting_json",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock_dispatch_strategy",
+      "column": "setting_json",
+      "raw_type": "mediumtext",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_stock",
+      "property": "stock_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock",
+      "column": "stock_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_stock",
+      "property": "sku_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock",
+      "column": "sku_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_stock",
+      "property": "warehouse_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock",
+      "column": "warehouse_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_stock",
+      "property": "virtual_warehouse_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock",
+      "column": "virtual_warehouse_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_stock",
+      "property": "quantity",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock",
+      "column": "quantity",
+      "raw_type": "int",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "SKU计量单位，包装换算待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_stock",
+      "property": "transit_quantity",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock",
+      "column": "transit_quantity",
+      "raw_type": "int",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_stock",
+      "property": "other_transit_quantity",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock",
+      "column": "other_transit_quantity",
+      "raw_type": "int",
+      "semantic_type": "number",
+      "nullable": true,
+      "declared_default": "0",
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_stock",
+      "property": "virtual_quantity",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock",
+      "column": "virtual_quantity",
+      "raw_type": "int",
+      "semantic_type": "number",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_stock",
+      "property": "is_lock_stock",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock",
+      "column": "is_lock_stock",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "sales_order_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "sales_order_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "sales_order_code",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "sales_order_code",
+      "raw_type": "varchar(25)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "trade_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "trade_id",
+      "raw_type": "varchar(100)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "store_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "store_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "status",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "status",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "pay_status",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "pay_status",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "refund_status",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "refund_status",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "dispatch_status",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "dispatch_status",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "delivery_status",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "delivery_status",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "quantity",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "quantity",
+      "raw_type": "int",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "SKU计量单位，包装换算待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "actual_amount",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "actual_amount",
+      "raw_type": "decimal(15,4)",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "金额币种与业务口径待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "settlement_amount",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "settlement_amount",
+      "raw_type": "decimal(15,4)",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "金额币种与业务口径待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order",
+      "property": "discount_amount",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order",
+      "column": "discount_amount",
+      "raw_type": "decimal(15,4)",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "金额币种与业务口径待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_detail",
+      "property": "sales_order_detail_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_detail",
+      "column": "sales_order_detail_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_detail",
+      "property": "sales_order_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_detail",
+      "column": "sales_order_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_detail",
+      "property": "sku_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_detail",
+      "column": "sku_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_detail",
+      "property": "quantity",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_detail",
+      "column": "quantity",
+      "raw_type": "int",
+      "semantic_type": "number",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "SKU计量单位，包装换算待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_detail",
+      "property": "status",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_detail",
+      "column": "status",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_detail",
+      "property": "actual_amount",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_detail",
+      "column": "actual_amount",
+      "raw_type": "decimal(15,4)",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "金额币种与业务口径待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_detail",
+      "property": "settlement_amount",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_detail",
+      "column": "settlement_amount",
+      "raw_type": "decimal(15,4)",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "金额币种与业务口径待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_detail",
+      "property": "discount_amount",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_detail",
+      "column": "discount_amount",
+      "raw_type": "decimal(15,4)",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "金额币种与业务口径待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_detail",
+      "property": "is_deleted",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_detail",
+      "column": "is_deleted",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_sub",
+      "property": "sales_order_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_sub",
+      "column": "sales_order_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_sub",
+      "property": "create_type",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_sub",
+      "column": "create_type",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_sub",
+      "property": "sales_order_type",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_sub",
+      "column": "sales_order_type",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_sub",
+      "property": "member_name",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_sub",
+      "column": "member_name",
+      "raw_type": "varchar(600)",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "oms_sales_order_sub",
+      "property": "is_no_occupancy",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_sub",
+      "column": "is_no_occupancy",
+      "raw_type": "tinyint(1)",
+      "semantic_type": "boolean",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "sales_order_payment",
+      "property": "sales_order_payment_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_payment",
+      "column": "sales_order_payment_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "sales_order_payment",
+      "property": "sales_order_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_payment",
+      "column": "sales_order_id",
+      "raw_type": "bigint unsigned",
+      "semantic_type": "string",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "sales_order_payment",
+      "property": "pay_type",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_payment",
+      "column": "pay_type",
+      "raw_type": "tinyint unsigned",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "sales_order_payment",
+      "property": "actual_amount",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_payment",
+      "column": "actual_amount",
+      "raw_type": "decimal(15,4)",
+      "semantic_type": "number",
+      "nullable": false,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": "金额币种与业务口径待确认",
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "sales_order_payment",
+      "property": "currency_name",
+      "database": "oms3_sit_biz",
+      "table": "oms_sales_order_payment",
+      "column": "currency_name",
+      "raw_type": "varchar(20)",
+      "semantic_type": "string",
+      "nullable": true,
+      "declared_default": null,
+      "mapping": "直接字段",
+      "uses": [
+        "标识、关联或展示，按属性实际用途使用"
+      ],
+      "units": null,
+      "evidence": [
+        "DB03_columns"
+      ],
+      "status": "结构已核实；枚举含义按规则另核对",
+      "datasourceId": null
+    },
+    {
+      "ontology": "base_stock_dispatch_rule",
+      "property": "warehouse_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock_dispatch_strategy",
+      "column": "setting_json",
+      "json_path": "$.warehouses[*].warehouseId",
+      "mapping": "JSON 数组展开投影",
+      "semantic_type": "string",
+      "nullable": "样本存在空引用，不得默认补零",
+      "evidence": [
+        "DB09_dispatch_json",
+        "DB17_dispatch_links"
+      ],
+      "status": "结构与样本已核实；尚未绑定 SemaCore 查询",
+      "datasourceId": null,
+      "units": null
+    },
+    {
+      "ontology": "base_stock_dispatch_rule",
+      "property": "virtual_warehouse_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock_dispatch_strategy",
+      "column": "setting_json",
+      "json_path": "$.warehouses[*].virtualWarehouseId",
+      "mapping": "JSON 数组展开投影",
+      "semantic_type": "string",
+      "nullable": "样本存在空引用，不得默认补零",
+      "evidence": [
+        "DB09_dispatch_json",
+        "DB17_dispatch_links"
+      ],
+      "status": "结构与样本已核实；尚未绑定 SemaCore 查询",
+      "datasourceId": null,
+      "units": null
+    },
+    {
+      "ontology": "base_stock_dispatch_rule",
+      "property": "express_strategy_id",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock_dispatch_strategy",
+      "column": "setting_json",
+      "json_path": "$.warehouses[*].expressStrategyId",
+      "mapping": "JSON 数组展开投影",
+      "semantic_type": "string",
+      "nullable": "样本存在空引用，不得默认补零",
+      "evidence": [
+        "DB09_dispatch_json",
+        "DB17_dispatch_links"
+      ],
+      "status": "结构与样本已核实；尚未绑定 SemaCore 查询",
+      "datasourceId": null,
+      "units": null
+    },
+    {
+      "ontology": "base_stock_dispatch_rule",
+      "property": "priority_no",
+      "database": "oms3_sit_biz",
+      "table": "oms_stock_dispatch_strategy",
+      "column": "setting_json",
+      "json_path": "$.warehouses[*].priorityNo",
+      "mapping": "JSON 数组展开投影",
+      "semantic_type": "number",
+      "nullable": "样本存在空引用，不得默认补零",
+      "evidence": [
+        "DB09_dispatch_json",
+        "DB17_dispatch_links"
+      ],
+      "status": "结构与样本已核实；尚未绑定 SemaCore 查询",
+      "datasourceId": null,
+      "units": null
+    }
+  ],
+  "note": "本地语义快照用于依赖和来源校验；数据库结构、MAX及复用资源每次实时只读核对，不使用缓存冒充实时数据"
+}

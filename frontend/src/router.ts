@@ -2,6 +2,7 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import Overview from "./pages/Overview.vue";
 import ProjectConfig from "./pages/ProjectConfig.vue";
 import RunPage from "./pages/RunPage.vue";
+import TestData from "./pages/TestData.vue";
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -17,6 +18,7 @@ export const router = createRouter({
       meta: { title: "项目配置" },
     },
     { path: "/runs/:id", name: "run", component: RunPage, meta: { title: "本次运行" } },
+    { path: "/test-data", name: "test-data", component: TestData, meta: { title: "测试数据" } },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });

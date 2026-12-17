@@ -188,6 +188,9 @@ def create_app(var_dir: Path | None = None, dist_dir: Path | None = None) -> Fas
     recover_runs(app.state.var_dir, app.state.executor)
     install_auth(app)
 
+    from qa_platform.data_builder.router import install as install_data_builder
+    install_data_builder(app)
+
     @app.exception_handler(FileNotFoundError)
     async def missing(_request: Request, exc: FileNotFoundError):
         return respond(404, {"error": str(exc) or "找不到资源"})

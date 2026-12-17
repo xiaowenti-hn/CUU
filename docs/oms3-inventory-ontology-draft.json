@@ -1,0 +1,2698 @@
+{
+  "spaceName": "OMS3 库存语义空间（SIT）",
+  "spaceDescription": "本地设计草稿，覆盖库存余额、占用、流水及出入库关联。SIT 物理库为 oms3_sit_biz。SemaCore 数据源待确认。",
+  "nodes": [
+    {
+      "key": "oms_stock",
+      "name": "库存余额",
+      "nodeType": "Object",
+      "definition": "一个 SKU 在一个虚拟仓中的当前库存记录。stock_id 为主键，sku_id 与 virtual_warehouse_id 组成业务唯一键。quantity 对应库存数。 虚拟仓库存查询口径：可用数 = 库存数 − 同一 SKU、虚拟仓中状态为 3 的占用量；可销数 = 库存数 − 同一 SKU、虚拟仓中状态为 2 或 3 的占用量。无对应占用时扣减为零。两项均为派生指标。 虚拟库存设置修改 virtual_quantity。启用入库扣减虚拟库存且单据类型命中配置时，扣减量为虚拟库存与本次入库量的较小值。标准虚拟仓查询的可用、可销口径按现货和对应状态占用计算。上传计算在策略开启时另计虚拟库存。入库单使用 other_transit_quantity；库存查询页把 transit_quantity 展示为采购在途数，两列需分别解释。 行锁入口只切换 is_lock_stock，并发送库存变化消息。解锁同时清除库存释放时间。锁库单另用类型 16 的库存占用。",
+      "tableName": "oms_stock",
+      "properties": [
+        {"cn": "库存ID", "field": "stock_id", "type": "number"},
+        {"cn": "SKU ID", "field": "sku_id", "type": "number"},
+        {"cn": "SKU编码", "field": "sku_code", "type": "string"},
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "库存数", "field": "quantity", "type": "number"},
+        {"cn": "采购在途数", "field": "transit_quantity", "type": "number"},
+        {"cn": "库存行锁标记", "field": "is_lock_stock", "type": "boolean"},
+        {"cn": "虚拟库存量", "field": "virtual_quantity", "type": "number"},
+        {"cn": "其他在途量", "field": "other_transit_quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_occupancy",
+      "name": "库存占用",
+      "nodeType": "Object",
+      "definition": "业务单据或规则在指定 SKU、虚拟仓维度上的一条占用记录。占用类型决定来源对象，状态决定占用是否计入库存指标。 占用状态：1 不占实物，2 未锁定，3 已锁定，4 忽略。类型 2 为销售订单占用。 配货单类型为 3，出库单为 6，借出单为 11，锁库单为 16。以上类型的 main_id 和 detail_id 分别记录其来源单头和明细标识。退换货单 4 和换货申请 12 的关联查询按类型和 main_id 选择来源，释放规则分业务处理。",
+      "tableName": "oms_stock_occupancy",
+      "properties": [
+        {"cn": "占用ID", "field": "stock_occupancy_id", "type": "number"},
+        {"cn": "SKU ID", "field": "sku_id", "type": "number"},
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "来源单头ID", "field": "main_id", "type": "number"},
+        {"cn": "来源明细ID", "field": "detail_id", "type": "number"},
+        {"cn": "来源单号", "field": "order_code", "type": "string"},
+        {"cn": "占用量", "field": "quantity", "type": "number"},
+        {"cn": "占用类型编码", "field": "stock_occupancy_type", "type": "number"},
+        {"cn": "占用状态编码", "field": "status", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_change_account",
+      "name": "库存流水",
+      "nodeType": "Object",
+      "definition": "库存变动的记账记录。来源类型与单号可用于追溯；按流水记录实际影响的虚拟仓查看。 来源类型 501 为入库单，502 为出库单。按类型和单号追溯，缺失或匹配多个单头时保留未确认结果。 501、502 分别用于入库和出库，503、504 分别为还入和借出，602 为虚拟仓调拨，804 为加工。库存调整记录可能包括在途初始化，判断单据实际进度需读取单据与明细。调拨流水可通过类型 602 加单号追溯并查看两侧虚拟仓。",
+      "tableName": "oms_stock_change_account",
+      "properties": [
+        {"cn": "库存流水ID", "field": "stock_change_account_id", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "来源类型编码", "field": "order_type", "type": "number"},
+        {"cn": "来源单号", "field": "order_code", "type": "string"},
+        {"cn": "SKU编码", "field": "sku_code", "type": "string"},
+        {"cn": "记账数量", "field": "quantity", "type": "number"},
+        {"cn": "记录创建时间", "field": "created_time", "type": "date"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_in_order",
+      "name": "入库单",
+      "nodeType": "Object",
+      "definition": "入库业务单头，单据状态和实际入库进度分别记录。单据编号用于检索。 单据状态：1 新建，2 已审核，3 已通知，4 已取消，5 推送失败，6 已完结。入库进度：1 未入库，2 部分入库，3 全部入库。 常规手工入库按累计实入与通知量比较判断部分或全部。正品入原虚拟仓，次品按配置进入次品虚拟仓，原仓对应在途冲减。已审核、已通知或推送失败状态撤销时，取消路径按通知数量冲减其他在途。501 流水也可能由在途初始化产生，追溯时结合进度、数量与记账说明。",
+      "tableName": "oms_stock_in_order",
+      "properties": [
+        {"cn": "入库单ID", "field": "stock_in_order_id", "type": "number"},
+        {"cn": "入库单号", "field": "stock_in_order_code", "type": "string"},
+        {"cn": "入库单状态编码", "field": "status", "type": "number"},
+        {"cn": "入库进度编码", "field": "in_status", "type": "number"},
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "来源单号", "field": "from_code", "type": "string"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_in_order_detail",
+      "name": "入库明细",
+      "nodeType": "Object",
+      "definition": "入库单中的商品行，记录通知数量、实际入库的正品数量与次品数量。",
+      "tableName": "oms_stock_in_order_detail",
+      "properties": [
+        {"cn": "入库明细ID", "field": "stock_in_order_detail_id", "type": "number"},
+        {"cn": "入库单ID", "field": "stock_in_order_id", "type": "number"},
+        {"cn": "SKU ID", "field": "sku_id", "type": "number"},
+        {"cn": "通知数量", "field": "notice_quantity", "type": "number"},
+        {"cn": "实入正品数量", "field": "in_quantity", "type": "number"},
+        {"cn": "实入次品数量", "field": "in_substandard_quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_out_order",
+      "name": "出库单",
+      "nodeType": "Object",
+      "definition": "出库业务单头，单据状态和实际出库进度分别记录。单据编号用于检索。 单据状态：1 新建，2 已审核，3 已通知，4 推送失败，5 已取消，6 已完结。出库进度：1 未出库，2 部分出库，3 全部出库。 确认路径按累计出库与通知量对照确定出库进度，并按本次出库量扣减实物。某明细累计出库量等于通知量时删除类型 6 占用，部分出库时按本次出库量冲减占用。部分出库进度和单据状态各自记录。",
+      "tableName": "oms_stock_out_order",
+      "properties": [
+        {"cn": "出库单ID", "field": "stock_out_order_id", "type": "number"},
+        {"cn": "出库单号", "field": "stock_out_order_code", "type": "string"},
+        {"cn": "出库单状态编码", "field": "status", "type": "number"},
+        {"cn": "出库进度编码", "field": "out_status", "type": "number"},
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "来源单号", "field": "from_code", "type": "string"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_out_order_detail",
+      "name": "出库明细",
+      "nodeType": "Object",
+      "definition": "出库单中的商品行，记录通知数量和实际出库数量。",
+      "tableName": "oms_stock_out_order_detail",
+      "properties": [
+        {"cn": "出库明细ID", "field": "stock_out_order_detail_id", "type": "number"},
+        {"cn": "出库单ID", "field": "stock_out_order_id", "type": "number"},
+        {"cn": "SKU ID", "field": "sku_id", "type": "number"},
+        {"cn": "通知数量", "field": "notice_quantity", "type": "number"},
+        {"cn": "实际出库数量", "field": "out_quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_product_sku",
+      "name": "商品规格（SKU）",
+      "nodeType": "Object",
+      "definition": "库存余额和出入库明细使用的商品规格档案。sku_id 为主键，sku_code 在目标库有唯一索引。",
+      "tableName": "oms_product_sku",
+      "properties": [
+        {"cn": "SKU ID", "field": "sku_id", "type": "number"},
+        {"cn": "SKU编码", "field": "sku_code", "type": "string"},
+        {"cn": "SKU名称", "field": "sku_name", "type": "string"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_warehouse",
+      "name": "实体仓",
+      "nodeType": "Object",
+      "definition": "库存记录及虚拟仓所属的仓库档案。",
+      "tableName": "oms_warehouse",
+      "properties": [
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "实体仓编码", "field": "warehouse_code", "type": "string"},
+        {"cn": "实体仓名称", "field": "warehouse_name", "type": "string"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_virtual_warehouse",
+      "name": "虚拟仓",
+      "nodeType": "Object",
+      "definition": "库存余额的划分维度，一个虚拟仓档案记录其所属实体仓。",
+      "tableName": "oms_virtual_warehouse",
+      "properties": [
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "虚拟仓编码", "field": "virtual_warehouse_code", "type": "string"},
+        {"cn": "虚拟仓名称", "field": "virtual_warehouse_name", "type": "string"},
+        {"cn": "所属实体仓ID", "field": "warehouse_id", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_sales_order",
+      "name": "销售订单",
+      "nodeType": "Object",
+      "definition": "用于追溯销售订单类型库存占用的来源单据。",
+      "tableName": "oms_sales_order",
+      "properties": [
+        {"cn": "销售订单ID", "field": "sales_order_id", "type": "number"},
+        {"cn": "销售订单号", "field": "sales_order_code", "type": "string"},
+        {"cn": "平台交易号", "field": "trade_id", "type": "string"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_lock",
+      "name": "锁库单",
+      "nodeType": "Object",
+      "definition": "记录在指定虚拟仓的锁库请求及单据状态。锁库单状态与库存余额行的锁定标记分别记录。 status 的编码为 1 新建、2 已审核、3 已释放、4 已作废。 审核生成类型 16、状态 3 的占用。整单释放要求已审核，明细锁定量清零，删除该单的类型 16 占用，单据进入已释放。按明细释放减少占用量和锁定量，全部明细归零后进入已释放。上述路径调整占用。",
+      "tableName": "oms_stock_lock",
+      "properties": [
+        {"cn": "锁库单ID", "field": "stock_lock_id", "type": "number"},
+        {"cn": "锁库单号", "field": "stock_lock_code", "type": "string"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "锁库单状态编码", "field": "status", "type": "number"},
+        {"cn": "释放数量", "field": "release_quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_lock_detail",
+      "name": "锁库明细",
+      "nodeType": "Object",
+      "definition": "锁库单的商品规格行，记录计划锁定量和锁定量。 按明细释放时，从当前锁定量减去本次释放量；存在对应占用时同时更新该占用数量。整单释放时该字段清零。",
+      "tableName": "oms_stock_lock_detail",
+      "properties": [
+        {"cn": "锁库明细ID", "field": "stock_lock_detail_id", "type": "number"},
+        {"cn": "锁库单ID", "field": "stock_lock_id", "type": "number"},
+        {"cn": "SKU编码", "field": "sku_code", "type": "string"},
+        {"cn": "计划数量", "field": "plan_quantity", "type": "number"},
+        {"cn": "锁定数量", "field": "lock_quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_check",
+      "name": "库存核对单",
+      "nodeType": "Object",
+      "definition": "仓库库存核对单头，记录适用仓和当前核对状态。 stock_check_type 的编码为 1 所有仓、2 正品仓、3 次品仓、4 虚拟仓。stock_check_status 的编码为 1 未核对、2 已核对、3 已同步、4 作废。 常规同步服务仅处理已核对单，按仓库范围分派处理器。完成后写入已同步状态和同步时间。",
+      "tableName": "oms_stock_check",
+      "properties": [
+        {"cn": "核对单ID", "field": "stock_check_id", "type": "number"},
+        {"cn": "核对单号", "field": "stock_check_no", "type": "string"},
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "核对时间", "field": "check_time", "type": "date"},
+        {"cn": "同步时间", "field": "synchronize_time", "type": "date"},
+        {"cn": "核对状态编码", "field": "stock_check_status", "type": "number"},
+        {"cn": "核对方式编码", "field": "stock_check_type", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_check_detail",
+      "name": "库存核对明细",
+      "nodeType": "Object",
+      "definition": "库存核对单的商品规格行，记录 OMS 数量、WMS 数量和差异字段。 差异按 WMS 数量减 OMS 数量计算。两边数量和差异保留核对时的口径。",
+      "tableName": "oms_stock_check_detail",
+      "properties": [
+        {"cn": "核对明细ID", "field": "stock_check_detail_id", "type": "number"},
+        {"cn": "核对单ID", "field": "stock_check_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "OMS数量", "field": "oms_quantity", "type": "number"},
+        {"cn": "WMS数量", "field": "wms_quantity", "type": "number"},
+        {"cn": "差异数量", "field": "difference", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_virtual_allot",
+      "name": "虚拟仓调拨单",
+      "nodeType": "Object",
+      "definition": "在调出虚拟仓和调入虚拟仓之间转移库存的单据，记录计划与实际数量。 status 的编码为 1 新建、2 已审核、3 已作废。 调拨服务将实际调拨量限制为计划量和可调量的较小值。每个正数调拨行在调出虚拟仓记负量，在调入虚拟仓记等量正数。单头调拨量为实际数量汇总，流水类型为 602。",
+      "tableName": "oms_stock_virtual_allot",
+      "properties": [
+        {"cn": "虚拟调拨单ID", "field": "stock_virtual_allot_id", "type": "number"},
+        {"cn": "虚拟调拨单号", "field": "stock_virtual_allot_code", "type": "string"},
+        {"cn": "调拨状态编码", "field": "status", "type": "number"},
+        {"cn": "调入虚拟仓ID", "field": "in_virtual_warehouse_id", "type": "number"},
+        {"cn": "调出虚拟仓ID", "field": "out_virtual_warehouse_id", "type": "number"},
+        {"cn": "计划数量", "field": "plan_quantity", "type": "number"},
+        {"cn": "调拨数量", "field": "quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_virtual_allot_detail",
+      "name": "虚拟仓调拨明细",
+      "nodeType": "Object",
+      "definition": "虚拟仓调拨单的商品规格行，记录计划数量和调拨数量。",
+      "tableName": "oms_stock_virtual_allot_detail",
+      "properties": [
+        {"cn": "调拨明细ID", "field": "stock_virtual_allot_detail_id", "type": "number"},
+        {"cn": "调拨单ID", "field": "stock_virtual_allot_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "计划数量", "field": "plan_quantity", "type": "number"},
+        {"cn": "调拨数量", "field": "quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_loan_in",
+      "name": "还入单",
+      "nodeType": "Object",
+      "definition": "借出货物归还时的入库单头，可通过原借出单号追溯借出。 status 的编码为 1 新建、2 已审核、3 已通知、4 通知失败、5 已取消、6 已完结。",
+      "tableName": "oms_stock_loan_in",
+      "properties": [
+        {"cn": "还入单ID", "field": "stock_loan_in_id", "type": "number"},
+        {"cn": "还入单号", "field": "stock_loan_in_code", "type": "string"},
+        {"cn": "来源借出单号", "field": "stock_loan_out_code", "type": "string"},
+        {"cn": "还入单状态编码", "field": "status", "type": "number"},
+        {"cn": "入库进度编码", "field": "in_status", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_loan_in_detail",
+      "name": "还入明细",
+      "nodeType": "Object",
+      "definition": "还入单的商品规格行，记录通知数量以及实际入库正品和次品数量。",
+      "tableName": "oms_stock_loan_in_detail",
+      "properties": [
+        {"cn": "还入明细ID", "field": "stock_loan_in_detail_id", "type": "number"},
+        {"cn": "还入单ID", "field": "stock_loan_in_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "通知数量", "field": "notice_quantity", "type": "number"},
+        {"cn": "实入正品数量", "field": "in_quantity", "type": "number"},
+        {"cn": "实入次品数量", "field": "in_substandard_quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_loan_out",
+      "name": "借出单",
+      "nodeType": "Object",
+      "definition": "借调出库单头，记录借出业务状态、出库进度及是否要求归还。 status 的编码为 1 新建、2 已审核、3 已通知、4 推送失败、5 部分归还、6 全部归还、7 已取消、8 完结。 还入处理按商品规格匹配借出明细，对正品与次品合计归还量进行分配，已还量在该流程不超过实出量。仍有借出明细实出大于已还时标记部分归还。核销等其他路径有独立计算。",
+      "tableName": "oms_stock_loan_out",
+      "properties": [
+        {"cn": "借出单ID", "field": "stock_loan_out_id", "type": "number"},
+        {"cn": "借出单号", "field": "stock_loan_out_code", "type": "string"},
+        {"cn": "借出单状态编码", "field": "status", "type": "number"},
+        {"cn": "出库进度编码", "field": "out_status", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "需要归还", "field": "is_need_return", "type": "boolean"},
+        {"cn": "预计归还日期", "field": "expect_return_date", "type": "date"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_loan_out_detail",
+      "name": "借出明细",
+      "nodeType": "Object",
+      "definition": "借出单的商品规格行，记录计划、出库、归还与剩余数量字段。 归还路径的剩余数量取实出减累计归还，最低为 0。核销路径另外减少剩余数量，查询时保留其独立含义。",
+      "tableName": "oms_stock_loan_out_detail",
+      "properties": [
+        {"cn": "借出明细ID", "field": "stock_loan_out_detail_id", "type": "number"},
+        {"cn": "借出单ID", "field": "stock_loan_out_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "计划数量", "field": "plan_quantity", "type": "number"},
+        {"cn": "实际出库量", "field": "out_quantity", "type": "number"},
+        {"cn": "归还数量", "field": "return_quantity", "type": "number"},
+        {"cn": "剩余数量", "field": "surplus_quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_product_process_order",
+      "name": "组装单",
+      "nodeType": "Object",
+      "definition": "记录商品组装业务的单头及处理进度。具体库存方向由处理分支决定。 status 的编码为 1 新建、2 已审核、3 已通知、4 推送失败、5 已关闭、6 已完结。 常规加工回传中，组装或换码方向为成品入库、组件出库，拆分方向相反。普通回传按明细计划量与本次回传量折算。专门的拆分按实际数量回传路径以本次明细实收为准，并释放加工单占用。",
+      "tableName": "oms_product_process_order",
+      "properties": [
+        {"cn": "组装单ID", "field": "product_process_order_id", "type": "number"},
+        {"cn": "组装单号", "field": "product_process_order_code", "type": "string"},
+        {"cn": "组装单状态编码", "field": "status", "type": "number"},
+        {"cn": "处理进度编码", "field": "process_status", "type": "number"},
+        {"cn": "处理类型编码", "field": "process_type", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "计划数量", "field": "plan_quantity", "type": "number"},
+        {"cn": "处理数量", "field": "quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_product_process_order_detail",
+      "name": "组装明细",
+      "nodeType": "Object",
+      "definition": "组装单的商品规格行，记录计划数量、处理数量及配比字段。",
+      "tableName": "oms_product_process_order_detail",
+      "properties": [
+        {"cn": "组装明细ID", "field": "product_process_order_detail_id", "type": "number"},
+        {"cn": "组装单ID", "field": "product_process_order_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "计划数量", "field": "plan_quantity", "type": "number"},
+        {"cn": "处理数量", "field": "quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_in_batch",
+      "name": "入库批次",
+      "nodeType": "Object",
+      "definition": "入库处理的批次记录，保存通知单标识、通知单类型及入库时间。 批次生成时将处理请求的单据 ID 与类型分别写入 notice_order_id 与 notice_order_type。501 对应普通入库单，503 对应借调入库；同一批次表还有其他来源类型。",
+      "tableName": "oms_stock_in_batch",
+      "properties": [
+        {"cn": "入库批次ID", "field": "stock_in_batch_id", "type": "number"},
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "通知单ID", "field": "notice_order_id", "type": "number"},
+        {"cn": "通知单号", "field": "notice_order_code", "type": "string"},
+        {"cn": "通知单类型", "field": "notice_order_type", "type": "number"},
+        {"cn": "入库时间", "field": "in_time", "type": "date"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_in_batch_detail",
+      "name": "入库批次明细",
+      "nodeType": "Object",
+      "definition": "入库批次的商品规格行，记录批次编码与正次品进入数量。",
+      "tableName": "oms_stock_in_batch_detail",
+      "properties": [
+        {"cn": "入库批次明细ID", "field": "stock_in_batch_detail_id", "type": "number"},
+        {"cn": "入库批次ID", "field": "stock_in_batch_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "批次编码", "field": "batch_code", "type": "string"},
+        {"cn": "实入正品数量", "field": "in_quantity", "type": "number"},
+        {"cn": "实入次品数量", "field": "in_substandard_quantity", "type": "number"},
+        {"cn": "生产日期", "field": "product_date", "type": "date"},
+        {"cn": "有效期", "field": "expiry_date", "type": "date"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_out_batch",
+      "name": "出库批次",
+      "nodeType": "Object",
+      "definition": "出库处理的批次记录，保存通知单标识、通知单类型及出库时间。 批次生成时将处理请求的单据 ID 与类型分别写入 notice_order_id 与 notice_order_type。502 为普通出库来源的候选类型，504 为借调出库。部分 502 历史记录缺少可核实的当前出库单，按 ID 查找无结果时应报告未匹配。",
+      "tableName": "oms_stock_out_batch",
+      "properties": [
+        {"cn": "出库批次ID", "field": "stock_out_batch_id", "type": "number"},
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "通知单ID", "field": "notice_order_id", "type": "number"},
+        {"cn": "通知单号", "field": "notice_order_code", "type": "string"},
+        {"cn": "通知单类型", "field": "notice_order_type", "type": "number"},
+        {"cn": "出库时间", "field": "out_time", "type": "date"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_out_batch_detail",
+      "name": "出库批次明细",
+      "nodeType": "Object",
+      "definition": "出库批次的商品规格行，记录实际出库数量和关联的出库明细标识。",
+      "tableName": "oms_stock_out_batch_detail",
+      "properties": [
+        {"cn": "出库批次明细ID", "field": "stock_out_batch_detail_id", "type": "number"},
+        {"cn": "出库批次ID", "field": "stock_out_batch_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "批次编码", "field": "batch_code", "type": "string"},
+        {"cn": "实际出库数量", "field": "out_quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_channel_stock_allot",
+      "name": "渠道库存调拨单",
+      "nodeType": "Object",
+      "definition": "在两个渠道仓之间调拨库存的单头，记录调出仓、调入仓和状态。 status 的编码为 10 新建、20 已审核、30 已取消。 常规审核同时更新调入与调出渠道仓，调入记正量、调出记等量负数，并保存调拨明细。取消入口仅处理新建单。变更记录可按调拨单号追溯。",
+      "tableName": "oms_channel_stock_allot",
+      "properties": [
+        {"cn": "渠道调拨单ID", "field": "channel_stock_allot_id", "type": "number"},
+        {"cn": "渠道调拨单号", "field": "channel_stock_allot_code", "type": "string"},
+        {"cn": "调拨状态编码", "field": "status", "type": "number"},
+        {"cn": "调入渠道仓ID", "field": "in_channel_warehouse_id", "type": "number"},
+        {"cn": "调出渠道仓ID", "field": "out_channel_warehouse_id", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_channel_stock_allot_detail",
+      "name": "渠道库存调拨明细",
+      "nodeType": "Object",
+      "definition": "渠道库存调拨单的商品规格行，记录计划数量与调拨数量。",
+      "tableName": "oms_channel_stock_allot_detail",
+      "properties": [
+        {"cn": "渠道调拨明细ID", "field": "channel_stock_allot_detail_id", "type": "number"},
+        {"cn": "渠道调拨单ID", "field": "channel_stock_allot_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "计划数量", "field": "plan_quantity", "type": "number"},
+        {"cn": "调拨数量", "field": "quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_outer_change",
+      "name": "外部库存变动单",
+      "nodeType": "Object",
+      "definition": "外部系统库存变动的单头，保存来源系统单据号、变动时间及变动分类。 默认 WMS 库存异动处理可保存外部变动单并同步异动日志，随后处理库存数量调整。默认 WMS 库存报告另有按库存差异处理盘盈、盘亏的分支。具体是否生成单据依赖实际回传流程。",
+      "tableName": "oms_stock_outer_change",
+      "properties": [
+        {"cn": "外部变动单ID", "field": "stock_outer_change_id", "type": "number"},
+        {"cn": "外部变动单号", "field": "stock_outer_change_code", "type": "string"},
+        {"cn": "来源单号", "field": "source_order_code", "type": "string"},
+        {"cn": "来源业务单号", "field": "source_biz_code", "type": "string"},
+        {"cn": "变动时间", "field": "change_time", "type": "date"},
+        {"cn": "外部变动类型", "field": "stock_outer_change_type", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_outer_change_detail",
+      "name": "外部库存变动明细",
+      "nodeType": "Object",
+      "definition": "外部库存变动的商品规格行，记录数量、仓位、货主和批次。",
+      "tableName": "oms_stock_outer_change_detail",
+      "properties": [
+        {"cn": "外部变动明细ID", "field": "stock_outer_change_detail_id", "type": "number"},
+        {"cn": "外部变动单ID", "field": "stock_outer_change_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "变动数量", "field": "quantity", "type": "number"},
+        {"cn": "货主编码", "field": "owner_code", "type": "string"},
+        {"cn": "批次编码", "field": "batch_code", "type": "string"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_product_stock_sync_rule",
+      "name": "商品库存同步规则",
+      "nodeType": "Object",
+      "definition": "记录商品库存同步的规则单头，包括生效时段、规则状态及同步条件。 status 的编码为 0 新建、2 已审核、3 已作废。sync_cond 的编码为 1 按最大可售同步。 规则可审核后立即生效或等开始时间到达后生效。挑选使用当前店铺、已审核、已标记上传、启用明细和已过开始时间过滤。可匹配 SKU 或 SKU 为空的商品行，优先具体 SKU，再按审核时间取较新记录。",
+      "tableName": "oms_product_stock_sync_rule",
+      "properties": [
+        {"cn": "同步规则ID", "field": "product_sync_rule_id", "type": "number"},
+        {"cn": "规则名称", "field": "rule_name", "type": "string"},
+        {"cn": "规则状态编码", "field": "status", "type": "number"},
+        {"cn": "同步条件编码", "field": "sync_cond", "type": "number"},
+        {"cn": "生效开始时间", "field": "begin_time", "type": "date"},
+        {"cn": "生效结束时间", "field": "end_time", "type": "date"},
+        {"cn": "已标记发起上传", "field": "has_upload", "type": "boolean"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_product_stock_sync_rule_detail",
+      "name": "商品库存同步规则明细",
+      "nodeType": "Object",
+      "definition": "商品库存同步规则的 SKU 行，记录最大可售、已售数量及启用标记。 已售数按符合店铺、审核、开始时间、上传标记及明细启用条件的实际增量累计。最大可售字段为非负配置。",
+      "tableName": "oms_product_stock_sync_rule_detail",
+      "properties": [
+        {"cn": "同步规则明细ID", "field": "product_stock_sync_rule_detail_id", "type": "number"},
+        {"cn": "同步规则ID", "field": "product_sync_rule_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "最大可售数量", "field": "max_salable_qty", "type": "number"},
+        {"cn": "已售数量", "field": "has_saled_qty", "type": "number"},
+        {"cn": "是否启用", "field": "is_enable", "type": "boolean"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_safety_stock",
+      "name": "安全库存设置",
+      "nodeType": "Object",
+      "definition": "记录商品规格在指定仓库口径下的安全阈值、预警阈值及启用状态。 虚拟仓告警比较阈值与库存数减状态 2、3 的占用之差，SQL 要求 SKU 和虚拟仓启用，达到或低于预警阈值时入选。实体仓分支另有查询口径。补足安全量的任务按安全值减当前库存口径计算，计划量仅保留正值。",
+      "tableName": "oms_safety_stock",
+      "properties": [
+        {"cn": "安全库存设置ID", "field": "safety_stock_id", "type": "number"},
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "预警阈值", "field": "alert_limit", "type": "number"},
+        {"cn": "安全阈值", "field": "safety_limit", "type": "number"},
+        {"cn": "是否启用", "field": "is_enable", "type": "boolean"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_snapshot_order",
+      "name": "库存快照记录",
+      "nodeType": "Object",
+      "definition": "库存快照的索引记录，描述快照名称、时间及仓库范围。 快照服务查询库存时开启非零筛选，把明细导出到对象存储。快照键指向该导出文件，快照表保存时间、范围和文件索引。跨快照比较时先确认仓库、筛选口径和同一库存维度。",
+      "tableName": "oms_stock_snapshot_order",
+      "properties": [
+        {"cn": "库存快照ID", "field": "stock_snapshot_id", "type": "number"},
+        {"cn": "快照键", "field": "stock_snapshot_key", "type": "string"},
+        {"cn": "快照名称", "field": "stock_snapshot_name", "type": "string"},
+        {"cn": "快照时间", "field": "stock_snapshot_time", "type": "string"},
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "是否全量", "field": "is_all", "type": "boolean"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_transit",
+      "name": "在途库存记录",
+      "nodeType": "Object",
+      "definition": "独立在途表中的商品规格记录，保存到货日期和在途数量字段。",
+      "tableName": "oms_stock_transit",
+      "properties": [
+        {"cn": "在途记录ID", "field": "stock_transit_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "到货日期", "field": "arrival_date", "type": "date"},
+        {"cn": "在途数量", "field": "transit_quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_channel_warehouse",
+      "name": "渠道仓",
+      "nodeType": "Object",
+      "definition": "渠道库存、渠道占用和渠道调拨使用的仓库档案。",
+      "tableName": "oms_channel_warehouse",
+      "properties": [
+        {"cn": "渠道仓ID", "field": "channel_warehouse_id", "type": "number"},
+        {"cn": "渠道仓编码", "field": "channel_warehouse_code", "type": "string"},
+        {"cn": "渠道仓名称", "field": "channel_warehouse_name", "type": "string"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_channel_stock",
+      "name": "渠道库存",
+      "nodeType": "Object",
+      "definition": "按渠道仓和商品规格查询的库存余额，记录数量和已存储的占用量字段。读取单个渠道仓与 SKU 的可用量时，业务服务以库存数量减占用数量，空值按零处理。",
+      "tableName": "oms_channel_stock",
+      "properties": [
+        {"cn": "渠道库存ID", "field": "channel_stock_id", "type": "number"},
+        {"cn": "渠道仓ID", "field": "channel_warehouse_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "库存数量", "field": "quantity", "type": "number"},
+        {"cn": "占用数量", "field": "occupancy_quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_channel_stock_occupancy",
+      "name": "渠道库存占用",
+      "nodeType": "Object",
+      "definition": "渠道仓和商品规格上的占用记录。追溯单据时需结合渠道占用类型。 占用删除服务支持按渠道占用类型和来源主单匹配，也支持进一步按来源明细匹配；来源编码与库存占用枚举分别解释。",
+      "tableName": "oms_channel_stock_occupancy",
+      "properties": [
+        {"cn": "渠道占用ID", "field": "channel_stock_occupancy_id", "type": "number"},
+        {"cn": "渠道仓ID", "field": "channel_warehouse_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "占用类型编码", "field": "channel_stock_occupancy_type", "type": "number"},
+        {"cn": "来源单号", "field": "order_code", "type": "string"},
+        {"cn": "来源主单ID", "field": "main_id", "type": "number"},
+        {"cn": "来源明细ID", "field": "detail_id", "type": "number"},
+        {"cn": "占用数量", "field": "quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_channel_stock_record",
+      "name": "渠道库存变更记录",
+      "nodeType": "Object",
+      "definition": "渠道库存流水的记录，保存渠道仓、商品规格、数量字段和来源单号。",
+      "tableName": "oms_channel_stock_record",
+      "properties": [
+        {"cn": "渠道变更记录ID", "field": "channel_stock_record_id", "type": "number"},
+        {"cn": "渠道仓ID", "field": "channel_warehouse_id", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "库存变更数量", "field": "quantity", "type": "number"},
+        {"cn": "占用数量字段", "field": "occupancy_quantity", "type": "number"},
+        {"cn": "来源单号", "field": "order_code", "type": "string"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_supplier_stock",
+      "name": "供应商库存",
+      "nodeType": "Object",
+      "definition": "记录来源方提供的商品规格库存信息，来源方标识由 distributor_id 保存。 服务按分销商和该分销商商品条件重新汇总。店铺 SKU 更新路径从店铺映射分销商，按分销商和 SKU 更新数量，并按分销商、SKU、数量做十分钟去重。",
+      "tableName": "oms_supplier_stock",
+      "properties": [
+        {"cn": "供应商库存记录ID", "field": "supplier_stock_id", "type": "number"},
+        {"cn": "来源方ID", "field": "distributor_id", "type": "number"},
+        {"cn": "来源方编码", "field": "distributor_code", "type": "string"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "SKU编码", "field": "sku_code", "type": "string"},
+        {"cn": "库存数量", "field": "quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_inventory_allocation_strategy",
+      "name": "缺货调拨策略",
+      "nodeType": "Object",
+      "definition": "描述缺货调拨的策略及启用状态。调拨仓和商品范围由策略配置及关联记录表达。 配货缺货处理从配货策略读取缺货调拨策略，启用的策略提供调入仓配置，再按配货模式判断可记录的缺货明细。调入仓配置清单按 level 升序展示。记录缺货和最终执行调拨是不同阶段。",
+      "tableName": "oms_inventory_allocation_strategy",
+      "properties": [
+        {"cn": "缺货调拨策略ID", "field": "inventory_allocation_strategy_id", "type": "number"},
+        {"cn": "策略名称", "field": "inventory_allocation_strategy_name", "type": "string"},
+        {"cn": "商品范围类型", "field": "product_range_type", "type": "number"},
+        {"cn": "是否启用", "field": "is_enable", "type": "boolean"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_upload_strategy",
+      "name": "库存上传策略",
+      "nodeType": "Object",
+      "definition": "面向店铺或渠道的库存上传配置，记录上传方式、在途及虚拟库存参与开关。 计算一种上传基数时，汇总库存数，按开关加虚拟库存和在途量，再扣减所用占用统计。策略计算基数与最终各平台请求数量需分别理解，渠道、比例、预留及阈值还可能影响结果。",
+      "tableName": "oms_stock_upload_strategy",
+      "properties": [
+        {"cn": "上传策略ID", "field": "stock_upload_strategy_id", "type": "number"},
+        {"cn": "策略名称", "field": "stock_upload_strategy_name", "type": "string"},
+        {"cn": "店铺ID", "field": "store_id", "type": "number"},
+        {"cn": "是否手动上传", "field": "is_manual_upload", "type": "boolean"},
+        {"cn": "是否自动上传", "field": "is_auto_upload", "type": "boolean"},
+        {"cn": "是否上传在途库存", "field": "is_transit_upload", "type": "boolean"},
+        {"cn": "是否上传虚拟库存", "field": "is_upload_virtual_stock", "type": "boolean"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_stock_upload_warehouse",
+      "name": "库存上传策略仓",
+      "nodeType": "Object",
+      "definition": "库存上传策略的仓库配置，记录仓库范围、上传比例和预留库存字段。",
+      "tableName": "oms_stock_upload_warehouse",
+      "properties": [
+        {"cn": "策略仓ID", "field": "stock_upload_strategy_warehouse_id", "type": "number"},
+        {"cn": "上传策略ID", "field": "stock_upload_strategy_id", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "上传比例", "field": "ratio", "type": "number"},
+        {"cn": "预留库存", "field": "reserved_stock", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_inventory_allocation_in_warehouse",
+      "name": "缺货调拨调入仓配置",
+      "nodeType": "Object",
+      "definition": "缺货调拨策略中的调入仓配置，记录实体仓、虚拟仓和级别字段。",
+      "tableName": "oms_inventory_allocation_in_warehouse",
+      "properties": [
+        {"cn": "调入仓配置ID", "field": "inventory_allocation_in_warehouse_id", "type": "number"},
+        {"cn": "策略ID", "field": "inventory_allocation_strategy_id", "type": "number"},
+        {"cn": "实体仓ID", "field": "warehouse_id", "type": "number"},
+        {"cn": "调入虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "级别", "field": "level", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_inventory_allocation_out_warehouse",
+      "name": "缺货调拨调出仓配置",
+      "nodeType": "Object",
+      "definition": "指定调入仓允许的调出仓配置，记录虚拟仓、级别和预留数量。",
+      "tableName": "oms_inventory_allocation_out_warehouse",
+      "properties": [
+        {"cn": "调出仓配置ID", "field": "inventory_allocation_out_warehouse_id", "type": "number"},
+        {"cn": "调入仓配置ID", "field": "inventory_allocation_in_warehouse_id", "type": "number"},
+        {"cn": "策略ID", "field": "inventory_allocation_strategy_id", "type": "number"},
+        {"cn": "调出虚拟仓ID", "field": "virtual_warehouse_id", "type": "number"},
+        {"cn": "级别", "field": "level", "type": "number"},
+        {"cn": "预留数量", "field": "reserved_quantity", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_inventory_allocation_strategy_product",
+      "name": "缺货调拨商品范围",
+      "nodeType": "Object",
+      "definition": "缺货调拨策略的商品与 SKU 范围记录。",
+      "tableName": "oms_inventory_allocation_strategy_product",
+      "properties": [
+        {"cn": "商品范围记录ID", "field": "inventory_allocation_strategy_product_id", "type": "number"},
+        {"cn": "策略ID", "field": "inventory_allocation_strategy_id", "type": "number"},
+        {"cn": "商品ID", "field": "product_id", "type": "number"},
+        {"cn": "SKU标识", "field": "sku_id", "type": "number"},
+        {"cn": "SKU编码", "field": "sku_code", "type": "string"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_product_combination",
+      "name": "组合商品组成",
+      "nodeType": "Object",
+      "tableName": "oms_product_combination",
+      "definition": "组合商品规格的一条组件配置。combination_id 指向组合 SKU，sku_id 指向组件 SKU，quantity 表示每套所需数量，is_main_sku 标记该组件是否为主商品。",
+      "properties": [
+        {"cn": "组合明细ID", "field": "combination_detail_id", "type": "number"},
+        {"cn": "组合SKU ID", "field": "combination_id", "type": "number"},
+        {"cn": "组件SKU ID", "field": "sku_id", "type": "number"},
+        {"cn": "每套组件数量", "field": "quantity", "type": "number"},
+        {"cn": "是否主商品", "field": "is_main_sku", "type": "boolean"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "combination_stock_view",
+      "name": "组合商品库存口径",
+      "nodeType": "Concept",
+      "definition": "按组合 SKU 和虚拟仓展示的库存计算结果。普通口径按组件可销数除以每套用量，取最小值并向下取整。启用主商品口径且存在主商品时，只取主商品行折算。普通口径下，参与计算的行数少于组成明细数时，可组合量取零。锁定套装库存取本虚拟仓中组合 SKU 的库存数量，缺值取零。页面理论库存为可组合量加锁定套装库存。",
+      "properties": [
+        {"cn": "组合SKU ID", "field": "combinationId", "type": "number"},
+        {"cn": "虚拟仓ID", "field": "virtualWarehouseId", "type": "number"},
+        {"cn": "可组合量", "field": "combinationAble", "type": "number"},
+        {"cn": "锁定套装库存", "field": "lockNum", "type": "number"},
+        {"cn": "理论库存", "field": "theory", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "stock_sync_log",
+      "name": "库存异动日志",
+      "nodeType": "Event",
+      "definition": "库存异动页面展示的外部库存变动日志事件。记录来源单据、移库单号、SKU、仓库、批次、数量、异动类型及时间。页面按筛选条件汇总 quantity。日志来自 stock-sync 系列索引。 库存异动页使用 stock-sync 系列索引取数，合计按当前筛选条件求 quantity 之和。日志索引查询与库存流水的业务表查询属于不同数据来源。",
+      "properties": [
+        {"cn": "来源单号", "field": "sourceOrderCode", "type": "string"},
+        {"cn": "移库单号", "field": "stockOuterChangeCode", "type": "string"},
+        {"cn": "SKU编码", "field": "skuCode", "type": "string"},
+        {"cn": "实体仓编码", "field": "warehouseCode", "type": "string"},
+        {"cn": "虚拟仓编码", "field": "virtualWarehouseCode", "type": "string"},
+        {"cn": "批次编码", "field": "batchCode", "type": "string"},
+        {"cn": "异动数量", "field": "quantity", "type": "number"},
+        {"cn": "异动类型", "field": "changeName", "type": "string"},
+        {"cn": "异动时间", "field": "changTime", "type": "date"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_dispatch_order",
+      "name": "配货单",
+      "nodeType": "Object",
+      "definition": "库存项目中的配货来源单据。按配货单 ID 追溯类型 3 的库存占用。",
+      "tableName": "oms_dispatch_order",
+      "properties": [
+        {"cn": "配货单ID", "field": "dispatch_order_id", "type": "number"},
+        {"cn": "配货单号", "field": "dispatch_order_code", "type": "string"},
+        {"cn": "单据状态", "field": "status", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_return_order",
+      "name": "退换货单",
+      "nodeType": "Object",
+      "definition": "库存项目中的退换货单据，用于追溯类型 4 的库存占用。",
+      "tableName": "oms_return_order",
+      "properties": [
+        {"cn": "退换货单ID", "field": "return_order_id", "type": "number"},
+        {"cn": "退换货单号", "field": "return_order_code", "type": "string"},
+        {"cn": "单据状态", "field": "status", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "oms_exchange_apply_order",
+      "name": "换货申请",
+      "nodeType": "Object",
+      "definition": "库存项目中的换货申请单据，用于追溯类型 12 的库存占用。",
+      "tableName": "oms_exchange_apply_order",
+      "properties": [
+        {"cn": "换货申请ID", "field": "exchange_apply_order_id", "type": "number"},
+        {"cn": "换货申请单号", "field": "exchange_apply_order_code", "type": "string"},
+        {"cn": "单据状态", "field": "status", "type": "number"}
+      ],
+      "actions": []
+    },
+    {
+      "key": "stock_warehouse_summary",
+      "name": "实体仓库存汇总口径",
+      "nodeType": "Concept",
+      "definition": "实体库存查询以符合仓库、虚拟仓与商品过滤的库存为输入。常规按实体仓和 SKU 汇总余额及在途，启用 SKU 汇总标志时按 SKU 聚合。按同一查询范围扣减状态 3 占用得可用数，扣减状态 2、3 占用得可销数。仓库、虚拟仓及商品组的用户范围由查询入口补充。",
+      "properties": [
+        {"cn": "实体仓ID", "field": "warehouseId", "type": "number"},
+        {"cn": "SKU ID", "field": "skuId", "type": "number"},
+        {"cn": "库存数", "field": "quantity", "type": "number"},
+        {"cn": "在途数", "field": "transitQuantity", "type": "number"},
+        {"cn": "可用数", "field": "available", "type": "number"},
+        {"cn": "可销数", "field": "saleable", "type": "number"}
+      ],
+      "actions": []
+    }
+  ],
+  "edges": [
+    {
+      "fromKey": "oms_stock",
+      "toKey": "oms_product_sku",
+      "relType": "references",
+      "relLabel": "对应商品规格",
+      "description": "按 sku_id 关联。"
+    },
+    {
+      "fromKey": "oms_stock",
+      "toKey": "oms_warehouse",
+      "relType": "references",
+      "relLabel": "归属实体仓",
+      "description": "按 warehouse_id 关联。"
+    },
+    {
+      "fromKey": "oms_stock",
+      "toKey": "oms_virtual_warehouse",
+      "relType": "references",
+      "relLabel": "位于虚拟仓",
+      "description": "按 virtual_warehouse_id 关联。"
+    },
+    {
+      "fromKey": "oms_virtual_warehouse",
+      "toKey": "oms_warehouse",
+      "relType": "references",
+      "relLabel": "归属实体仓",
+      "description": "按 warehouse_id 关联。"
+    },
+    {
+      "fromKey": "oms_stock",
+      "toKey": "oms_stock_occupancy",
+      "relType": "related_to",
+      "relLabel": "关联占用记录",
+      "description": "按 sku_id 与 virtual_warehouse_id 联合关联。可用数和可销数分别按占用状态计算。"
+    },
+    {
+      "fromKey": "oms_stock_occupancy",
+      "toKey": "oms_sales_order",
+      "relType": "references",
+      "relLabel": "追溯销售占用订单",
+      "description": "当占用类型为销售订单（编码 2）时，用库存占用的 main_id 查找销售订单的 sales_order_id。其他占用类型按各自的规则追溯。",
+      "condition": "stock_occupancy_type = 2"
+    },
+    {
+      "fromKey": "oms_stock_in_order",
+      "toKey": "oms_stock_in_order_detail",
+      "relType": "aggregates",
+      "relLabel": "包含入库明细",
+      "description": "按 stock_in_order_id 关联。"
+    },
+    {
+      "fromKey": "oms_stock_out_order",
+      "toKey": "oms_stock_out_order_detail",
+      "relType": "aggregates",
+      "relLabel": "包含出库明细",
+      "description": "按 stock_out_order_id 关联。"
+    },
+    {
+      "fromKey": "oms_stock_in_order_detail",
+      "toKey": "oms_product_sku",
+      "relType": "references",
+      "relLabel": "对应入库商品规格",
+      "description": "以非空 sku_id 关联。字段和主键已核对，关系样本待验。"
+    },
+    {
+      "fromKey": "oms_stock_out_order_detail",
+      "toKey": "oms_product_sku",
+      "relType": "references",
+      "relLabel": "对应出库商品规格",
+      "description": "以非空 sku_id 关联。字段和主键已核对，关系样本待验。"
+    },
+    {
+      "fromKey": "oms_stock_change_account",
+      "toKey": "oms_virtual_warehouse",
+      "relType": "references",
+      "relLabel": "记录发生变动的虚拟仓",
+      "description": "按 virtual_warehouse_id 关联。档案样本待验。"
+    },
+    {
+      "fromKey": "oms_stock_change_account",
+      "toKey": "oms_stock_in_order",
+      "relType": "references",
+      "relLabel": "追溯入库单",
+      "description": "以流水 order_code 对应 stock_in_order_code。类型限定的弱引用，已验证部分 SIT 样本。",
+      "condition": "order_type = 501"
+    },
+    {
+      "fromKey": "oms_stock_change_account",
+      "toKey": "oms_stock_out_order",
+      "relType": "references",
+      "relLabel": "追溯出库单",
+      "description": "以流水 order_code 对应 stock_out_order_code。类型限定的弱引用，已验证部分 SIT 样本。",
+      "condition": "order_type = 502"
+    },
+    {
+      "fromKey": "oms_stock_lock",
+      "toKey": "oms_stock_lock_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "description": "以 oms_stock_lock.stock_lock_id 对应 oms_stock_lock_detail.stock_lock_id。"
+    },
+    {
+      "fromKey": "oms_stock_check",
+      "toKey": "oms_stock_check_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "description": "以 oms_stock_check.stock_check_id 对应 oms_stock_check_detail.stock_check_id。"
+    },
+    {
+      "fromKey": "oms_stock_virtual_allot",
+      "toKey": "oms_stock_virtual_allot_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "description": "以 oms_stock_virtual_allot.stock_virtual_allot_id 对应 oms_stock_virtual_allot_detail.stock_virtual_allot_id。"
+    },
+    {
+      "fromKey": "oms_stock_loan_in",
+      "toKey": "oms_stock_loan_in_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "description": "以 oms_stock_loan_in.stock_loan_in_id 对应 oms_stock_loan_in_detail.stock_loan_in_id。"
+    },
+    {
+      "fromKey": "oms_stock_loan_out",
+      "toKey": "oms_stock_loan_out_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "description": "以 oms_stock_loan_out.stock_loan_out_id 对应 oms_stock_loan_out_detail.stock_loan_out_id。"
+    },
+    {
+      "fromKey": "oms_product_process_order",
+      "toKey": "oms_product_process_order_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "description": "以 oms_product_process_order.product_process_order_id 对应 oms_product_process_order_detail.product_process_order_id。"
+    },
+    {
+      "fromKey": "oms_stock_in_batch",
+      "toKey": "oms_stock_in_batch_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "description": "以 oms_stock_in_batch.stock_in_batch_id 对应 oms_stock_in_batch_detail.stock_in_batch_id。"
+    },
+    {
+      "fromKey": "oms_stock_out_batch",
+      "toKey": "oms_stock_out_batch_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "description": "以 oms_stock_out_batch.stock_out_batch_id 对应 oms_stock_out_batch_detail.stock_out_batch_id。"
+    },
+    {
+      "fromKey": "oms_channel_stock_allot",
+      "toKey": "oms_channel_stock_allot_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "description": "以 oms_channel_stock_allot.channel_stock_allot_id 对应 oms_channel_stock_allot_detail.channel_stock_allot_id。"
+    },
+    {
+      "fromKey": "oms_stock_outer_change",
+      "toKey": "oms_stock_outer_change_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "description": "以 oms_stock_outer_change.stock_outer_change_id 对应 oms_stock_outer_change_detail.stock_outer_change_id。"
+    },
+    {
+      "fromKey": "oms_product_stock_sync_rule",
+      "toKey": "oms_product_stock_sync_rule_detail",
+      "relType": "aggregates",
+      "relLabel": "包含明细",
+      "description": "以 oms_product_stock_sync_rule.product_sync_rule_id 对应 oms_product_stock_sync_rule_detail.product_sync_rule_id。"
+    },
+    {
+      "fromKey": "oms_stock_virtual_allot",
+      "toKey": "oms_virtual_warehouse",
+      "relType": "references",
+      "relLabel": "调入虚拟仓",
+      "description": "以 oms_stock_virtual_allot.in_virtual_warehouse_id 对应 oms_virtual_warehouse.virtual_warehouse_id。"
+    },
+    {
+      "fromKey": "oms_stock_virtual_allot",
+      "toKey": "oms_virtual_warehouse",
+      "relType": "references",
+      "relLabel": "调出虚拟仓",
+      "description": "以 oms_stock_virtual_allot.out_virtual_warehouse_id 对应 oms_virtual_warehouse.virtual_warehouse_id。"
+    },
+    {
+      "fromKey": "oms_stock_loan_in",
+      "toKey": "oms_stock_loan_out",
+      "relType": "references",
+      "relLabel": "追溯来源借出单",
+      "description": "以 oms_stock_loan_in.stock_loan_out_code 对应 oms_stock_loan_out.stock_loan_out_code。单号关联可能缺失或有歧义。"
+    },
+    {
+      "fromKey": "oms_safety_stock",
+      "toKey": "oms_product_sku",
+      "relType": "references",
+      "relLabel": "适用商品规格",
+      "description": "以 oms_safety_stock.sku_id 对应 oms_product_sku.sku_id。"
+    },
+    {
+      "fromKey": "oms_stock_snapshot_order",
+      "toKey": "oms_warehouse",
+      "relType": "references",
+      "relLabel": "快照覆盖实体仓",
+      "description": "以 oms_stock_snapshot_order.warehouse_id 对应 oms_warehouse.warehouse_id。"
+    },
+    {
+      "fromKey": "oms_stock_transit",
+      "toKey": "oms_product_sku",
+      "relType": "references",
+      "relLabel": "对应在途商品规格",
+      "description": "以 oms_stock_transit.sku_id 对应 oms_product_sku.sku_id。"
+    },
+    {
+      "fromKey": "oms_channel_stock",
+      "toKey": "oms_channel_warehouse",
+      "relType": "references",
+      "relLabel": "归属渠道仓",
+      "description": "以 oms_channel_stock.channel_warehouse_id 对应 oms_channel_warehouse.channel_warehouse_id。"
+    },
+    {
+      "fromKey": "oms_channel_stock",
+      "toKey": "oms_product_sku",
+      "relType": "references",
+      "relLabel": "对应商品规格",
+      "description": "以 oms_channel_stock.sku_id 对应 oms_product_sku.sku_id。"
+    },
+    {
+      "fromKey": "oms_channel_stock_occupancy",
+      "toKey": "oms_channel_warehouse",
+      "relType": "references",
+      "relLabel": "对应占用渠道仓",
+      "description": "以 oms_channel_stock_occupancy.channel_warehouse_id 对应 oms_channel_warehouse.channel_warehouse_id。"
+    },
+    {
+      "fromKey": "oms_channel_stock_record",
+      "toKey": "oms_channel_warehouse",
+      "relType": "references",
+      "relLabel": "对应变动渠道仓",
+      "description": "以 oms_channel_stock_record.channel_warehouse_id 对应 oms_channel_warehouse.channel_warehouse_id。"
+    },
+    {
+      "fromKey": "oms_channel_stock_allot",
+      "toKey": "oms_channel_warehouse",
+      "relType": "references",
+      "relLabel": "调入渠道仓",
+      "description": "以 oms_channel_stock_allot.in_channel_warehouse_id 对应 oms_channel_warehouse.channel_warehouse_id。"
+    },
+    {
+      "fromKey": "oms_channel_stock_allot",
+      "toKey": "oms_channel_warehouse",
+      "relType": "references",
+      "relLabel": "调出渠道仓",
+      "description": "以 oms_channel_stock_allot.out_channel_warehouse_id 对应 oms_channel_warehouse.channel_warehouse_id。"
+    },
+    {
+      "fromKey": "oms_supplier_stock",
+      "toKey": "oms_product_sku",
+      "relType": "references",
+      "relLabel": "对应商品规格",
+      "description": "以 oms_supplier_stock.sku_id 对应 oms_product_sku.sku_id。"
+    },
+    {
+      "fromKey": "oms_stock_upload_strategy",
+      "toKey": "oms_stock_upload_warehouse",
+      "relType": "aggregates",
+      "relLabel": "包含上传仓库配置",
+      "description": "以 oms_stock_upload_strategy.stock_upload_strategy_id 对应 oms_stock_upload_warehouse.stock_upload_strategy_id。"
+    },
+    {
+      "fromKey": "oms_stock_outer_change_detail",
+      "toKey": "oms_virtual_warehouse",
+      "relType": "references",
+      "relLabel": "对应变动虚拟仓",
+      "description": "以 oms_stock_outer_change_detail.virtual_warehouse_id 对应 oms_virtual_warehouse.virtual_warehouse_id。"
+    },
+    {
+      "fromKey": "oms_inventory_allocation_strategy",
+      "toKey": "oms_inventory_allocation_in_warehouse",
+      "relType": "aggregates",
+      "relLabel": "包含调入仓配置",
+      "description": "以 oms_inventory_allocation_strategy.inventory_allocation_strategy_id 对应 oms_inventory_allocation_in_warehouse.inventory_allocation_strategy_id。"
+    },
+    {
+      "fromKey": "oms_inventory_allocation_in_warehouse",
+      "toKey": "oms_inventory_allocation_out_warehouse",
+      "relType": "aggregates",
+      "relLabel": "包含可选调出仓配置",
+      "description": "以 oms_inventory_allocation_in_warehouse.inventory_allocation_in_warehouse_id 对应 oms_inventory_allocation_out_warehouse.inventory_allocation_in_warehouse_id。"
+    },
+    {
+      "fromKey": "oms_inventory_allocation_strategy",
+      "toKey": "oms_inventory_allocation_strategy_product",
+      "relType": "aggregates",
+      "relLabel": "包含商品范围",
+      "description": "以 oms_inventory_allocation_strategy.inventory_allocation_strategy_id 对应 oms_inventory_allocation_strategy_product.inventory_allocation_strategy_id。"
+    },
+    {
+      "fromKey": "oms_product_combination",
+      "toKey": "oms_product_sku",
+      "relType": "references",
+      "relLabel": "指定组合SKU",
+      "description": "以组合明细 combination_id 对应商品规格 sku_id。"
+    },
+    {
+      "fromKey": "oms_product_combination",
+      "toKey": "oms_product_sku",
+      "relType": "references",
+      "relLabel": "指定组件SKU",
+      "description": "以组合明细 sku_id 对应组件商品规格的 sku_id。"
+    },
+    {
+      "fromKey": "combination_stock_view",
+      "toKey": "oms_product_combination",
+      "relType": "depends_on",
+      "relLabel": "按组件组成折算",
+      "description": "通过计算结果 combinationId 对应组成配置 combination_id，并读取组件用量和主商品标记。"
+    },
+    {
+      "fromKey": "combination_stock_view",
+      "toKey": "oms_stock",
+      "relType": "depends_on",
+      "relLabel": "读取虚拟仓库存",
+      "description": "按仓位取得组件可销数，并读取同一仓位组合 SKU 的库存数作为锁定套装库存。"
+    },
+    {
+      "fromKey": "stock_sync_log",
+      "toKey": "oms_stock_outer_change",
+      "relType": "related_to",
+      "relLabel": "追溯外部移库单",
+      "description": "日志存在移库单号时，可用 stockOuterChangeCode 对应外部库存变动单的 stock_outer_change_code；缺失时保留来源单号。"
+    },
+    {
+      "fromKey": "oms_stock_occupancy",
+      "toKey": "oms_dispatch_order",
+      "relType": "references",
+      "relLabel": "追溯配货单",
+      "description": "该类型下用占用记录 main_id 对应 dispatch_order_id。detail_id 记录对应的 dispatch_order_detail_id。",
+      "condition": "stock_occupancy_type = 3"
+    },
+    {
+      "fromKey": "oms_stock_occupancy",
+      "toKey": "oms_return_order",
+      "relType": "references",
+      "relLabel": "追溯退换货单",
+      "description": "该类型下用占用记录 main_id 对应 return_order_id。",
+      "condition": "stock_occupancy_type = 4"
+    },
+    {
+      "fromKey": "oms_stock_occupancy",
+      "toKey": "oms_stock_out_order",
+      "relType": "references",
+      "relLabel": "追溯出库单",
+      "description": "该类型下用占用记录 main_id 对应 stock_out_order_id。detail_id 记录对应的 stock_out_order_detail_id。",
+      "condition": "stock_occupancy_type = 6"
+    },
+    {
+      "fromKey": "oms_stock_occupancy",
+      "toKey": "oms_stock_loan_out",
+      "relType": "references",
+      "relLabel": "追溯借出单",
+      "description": "该类型下用占用记录 main_id 对应 stock_loan_out_id。detail_id 记录对应的 stock_loan_out_detail_id。",
+      "condition": "stock_occupancy_type = 11"
+    },
+    {
+      "fromKey": "oms_stock_occupancy",
+      "toKey": "oms_exchange_apply_order",
+      "relType": "references",
+      "relLabel": "追溯换货申请",
+      "description": "该类型下用占用记录 main_id 对应 exchange_apply_order_id。",
+      "condition": "stock_occupancy_type = 12"
+    },
+    {
+      "fromKey": "oms_stock_occupancy",
+      "toKey": "oms_stock_lock",
+      "relType": "references",
+      "relLabel": "追溯锁库单",
+      "description": "该类型下用占用记录 main_id 对应 stock_lock_id。detail_id 记录对应的 stock_lock_detail_id。",
+      "condition": "stock_occupancy_type = 16"
+    },
+    {
+      "fromKey": "oms_stock_in_batch",
+      "toKey": "oms_stock_in_order",
+      "relType": "references",
+      "relLabel": "追溯普通入库单",
+      "description": "在相应类型下以 notice_order_id 查找 stock_in_order_id，可用 notice_order_code 复核。历史记录可能缺少当前单据。",
+      "condition": "notice_order_type = 501"
+    },
+    {
+      "fromKey": "oms_stock_in_batch",
+      "toKey": "oms_stock_loan_in",
+      "relType": "references",
+      "relLabel": "追溯借调入库单",
+      "description": "在相应类型下以 notice_order_id 查找 stock_loan_in_id，可用 notice_order_code 复核。历史记录可能缺少当前单据。",
+      "condition": "notice_order_type = 503"
+    },
+    {
+      "fromKey": "oms_stock_out_batch",
+      "toKey": "oms_stock_out_order",
+      "relType": "references",
+      "relLabel": "追溯普通出库单",
+      "description": "在相应类型下以 notice_order_id 查找 stock_out_order_id，可用 notice_order_code 复核。历史记录可能缺少当前单据。",
+      "condition": "notice_order_type = 502"
+    },
+    {
+      "fromKey": "oms_stock_out_batch",
+      "toKey": "oms_stock_loan_out",
+      "relType": "references",
+      "relLabel": "追溯借调出库单",
+      "description": "在相应类型下以 notice_order_id 查找 stock_loan_out_id，可用 notice_order_code 复核。历史记录可能缺少当前单据。",
+      "condition": "notice_order_type = 504"
+    },
+    {
+      "fromKey": "oms_stock_change_account",
+      "toKey": "oms_stock_loan_in",
+      "relType": "references",
+      "relLabel": "追溯还入单",
+      "description": "在该类型下以流水 order_code 对应该单据的 stock_loan_in_code，无匹配或多匹配时保留待确认。",
+      "condition": "order_type = 503"
+    },
+    {
+      "fromKey": "oms_stock_change_account",
+      "toKey": "oms_stock_loan_out",
+      "relType": "references",
+      "relLabel": "追溯借出单",
+      "description": "在该类型下以流水 order_code 对应该单据的 stock_loan_out_code，无匹配或多匹配时保留待确认。",
+      "condition": "order_type = 504"
+    },
+    {
+      "fromKey": "oms_stock_change_account",
+      "toKey": "oms_stock_virtual_allot",
+      "relType": "references",
+      "relLabel": "追溯虚拟仓调拨单",
+      "description": "在该类型下以流水 order_code 对应该单据的 stock_virtual_allot_code，无匹配或多匹配时保留待确认。",
+      "condition": "order_type = 602"
+    },
+    {
+      "fromKey": "oms_stock_change_account",
+      "toKey": "oms_product_process_order",
+      "relType": "references",
+      "relLabel": "追溯组装单",
+      "description": "在该类型下以流水 order_code 对应该单据的 product_process_order_code，无匹配或多匹配时保留待确认。",
+      "condition": "order_type = 804"
+    },
+    {
+      "fromKey": "stock_warehouse_summary",
+      "toKey": "oms_stock",
+      "relType": "depends_on",
+      "relLabel": "汇总所选虚拟仓余额",
+      "description": "按仓库、虚拟仓和商品查询条件选择库存，再按实体仓和 SKU 汇总。SKU 汇总分支另按 SKU 聚合。"
+    },
+    {
+      "fromKey": "stock_warehouse_summary",
+      "toKey": "oms_stock_occupancy",
+      "relType": "depends_on",
+      "relLabel": "扣减适用范围占用",
+      "description": "按同一查询范围聚合不同占用状态，用于分别计算可用数和可销数。"
+    },
+    {
+      "fromKey": "oms_channel_stock_record",
+      "toKey": "oms_channel_stock_allot",
+      "relType": "related_to",
+      "relLabel": "追溯渠道调拨变动",
+      "description": "渠道调拨审核把调拨单号写入变动来源。按 order_code 和 channel_stock_allot_code 查找候选，再核对 SKU 和调出调入仓，单号匹配可能存在歧义。"
+    }
+  ],
+  "scenarios": [],
+  "designNotes": {
+    "purpose": "本地评审，参照导出文件的 nodes、properties 和 edges 结构。designNotes 为本地设计补充项。",
+    "dataSource": "datasourceId 待核实。表名已和 SIT 元数据对照。",
+    "bigintTransport": "ID 属性类型沿用样例的 number 声明，实际数据传输须核实 bigint 精度不丢失。",
+    "derivedProperties": [
+      {
+        "nodeKey": "oms_stock",
+        "cn": "可用数",
+        "field": "available",
+        "type": "number",
+        "rule": "库存数 − 同一 SKU 和虚拟仓下状态 3 的占用量之和，无占用时扣减 0。",
+        "binding": "需要支持该计算口径的视图或接口。",
+        "evidence": "X-02"
+      },
+      {
+        "nodeKey": "oms_stock",
+        "cn": "可销数",
+        "field": "saleable",
+        "type": "number",
+        "rule": "库存数 − 同一 SKU 和虚拟仓下状态 2、3 的占用量之和，无占用时扣减 0。",
+        "binding": "需要支持该计算口径的视图或接口。",
+        "evidence": "X-02"
+      }
+    ],
+    "enumerations": {
+      "oms_stock_occupancy": {
+        "status": {
+          "1": "不占实物",
+          "2": "未锁定",
+          "3": "已锁定",
+          "4": "忽略"
+        },
+        "stock_occupancy_type": {
+          "2": "销售订单（本期已核实来源关系）"
+        }
+      },
+      "oms_stock_change_account": {
+        "order_type": {
+          "501": "入库单",
+          "502": "出库单"
+        }
+      },
+      "oms_stock_in_order": {
+        "status": {
+          "1": "新建",
+          "2": "已审核",
+          "3": "已通知",
+          "4": "已取消",
+          "5": "推送失败",
+          "6": "已完结"
+        },
+        "in_status": {
+          "1": "未入库",
+          "2": "部分入库",
+          "3": "全部入库"
+        }
+      },
+      "oms_stock_out_order": {
+        "status": {
+          "1": "新建",
+          "2": "已审核",
+          "3": "已通知",
+          "4": "推送失败",
+          "5": "已取消",
+          "6": "已完结"
+        },
+        "out_status": {
+          "1": "未出库",
+          "2": "部分出库",
+          "3": "全部出库"
+        }
+      },
+      "oms_stock_lock": {
+        "status": {
+          "1": "新建",
+          "2": "已审核",
+          "3": "已释放",
+          "4": "已作废"
+        }
+      },
+      "oms_stock_check": {
+        "stock_check_type": {
+          "1": "所有仓",
+          "2": "正品仓",
+          "3": "次品仓",
+          "4": "虚拟仓"
+        },
+        "stock_check_status": {
+          "1": "未核对",
+          "2": "已核对",
+          "3": "已同步",
+          "4": "作废"
+        }
+      },
+      "oms_stock_virtual_allot": {
+        "status": {
+          "1": "新建",
+          "2": "已审核",
+          "3": "已作废"
+        }
+      },
+      "oms_stock_loan_in": {
+        "status": {
+          "1": "新建",
+          "2": "已审核",
+          "3": "已通知",
+          "4": "通知失败",
+          "5": "已取消",
+          "6": "已完结"
+        }
+      },
+      "oms_stock_loan_out": {
+        "status": {
+          "1": "新建",
+          "2": "已审核",
+          "3": "已通知",
+          "4": "推送失败",
+          "5": "部分归还",
+          "6": "全部归还",
+          "7": "已取消",
+          "8": "完结"
+        }
+      },
+      "oms_product_process_order": {
+        "status": {
+          "1": "新建",
+          "2": "已审核",
+          "3": "已通知",
+          "4": "推送失败",
+          "5": "已关闭",
+          "6": "已完结"
+        }
+      },
+      "oms_channel_stock_allot": {
+        "status": {
+          "10": "新建",
+          "20": "已审核",
+          "30": "已取消"
+        }
+      },
+      "oms_product_stock_sync_rule": {
+        "status": {
+          "0": "新建",
+          "2": "已审核",
+          "3": "已作废"
+        },
+        "sync_cond": {
+          "1": "按最大可售同步"
+        }
+      }
+    },
+    "extensionEvidence": {
+      "oms_stock_lock": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockLockMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_lock_id"
+        ],
+        "columns": {
+          "stock_lock_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_lock_code": {
+            "type": "varchar(25)",
+            "nullable": false
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "status": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "release_quantity": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_lock_detail": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockLockDetailMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_lock_detail_id"
+        ],
+        "columns": {
+          "stock_lock_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_lock_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_code": {
+            "type": "varchar(100)",
+            "nullable": true
+          },
+          "plan_quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "lock_quantity": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_check": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockCheckMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_check_id"
+        ],
+        "columns": {
+          "stock_check_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_check_no": {
+            "type": "varchar(25)",
+            "nullable": false
+          },
+          "warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "check_time": {
+            "type": "datetime",
+            "nullable": true
+          },
+          "synchronize_time": {
+            "type": "datetime",
+            "nullable": true
+          },
+          "stock_check_status": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "stock_check_type": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          }
+        }
+      },
+      "oms_stock_check_detail": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockCheckDetailMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_check_detail_id"
+        ],
+        "columns": {
+          "stock_check_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_check_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "oms_quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "wms_quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "difference": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_virtual_allot": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockVirtualAllotMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_virtual_allot_id"
+        ],
+        "columns": {
+          "stock_virtual_allot_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_virtual_allot_code": {
+            "type": "varchar(25)",
+            "nullable": false
+          },
+          "status": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "in_virtual_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "out_virtual_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "plan_quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_virtual_allot_detail": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockVirtualAllotDetailMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_virtual_allot_detail_id"
+        ],
+        "columns": {
+          "stock_virtual_allot_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_virtual_allot_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": true
+          },
+          "plan_quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "int",
+            "nullable": false
+          }
+        }
+      },
+      "oms_stock_loan_in": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockLoanInMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_loan_in_id"
+        ],
+        "columns": {
+          "stock_loan_in_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_loan_in_code": {
+            "type": "varchar(50)",
+            "nullable": false
+          },
+          "stock_loan_out_code": {
+            "type": "varchar(25)",
+            "nullable": true
+          },
+          "status": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "in_status": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          }
+        }
+      },
+      "oms_stock_loan_in_detail": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockLoanInDetailMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_loan_in_detail_id"
+        ],
+        "columns": {
+          "stock_loan_in_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_loan_in_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": true
+          },
+          "notice_quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "in_quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "in_substandard_quantity": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_loan_out": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockLoanOutMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_loan_out_id"
+        ],
+        "columns": {
+          "stock_loan_out_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_loan_out_code": {
+            "type": "varchar(25)",
+            "nullable": false
+          },
+          "status": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "out_status": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "is_need_return": {
+            "type": "tinyint(1)",
+            "nullable": false
+          },
+          "expect_return_date": {
+            "type": "date",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_loan_out_detail": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockLoanOutDetailMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_loan_out_detail_id"
+        ],
+        "columns": {
+          "stock_loan_out_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_loan_out_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": true
+          },
+          "plan_quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "out_quantity": {
+            "type": "int",
+            "nullable": false
+          },
+          "return_quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "surplus_quantity": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_product_process_order": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/ProductProcessOrderMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "product_process_order_id"
+        ],
+        "columns": {
+          "product_process_order_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "product_process_order_code": {
+            "type": "varchar(25)",
+            "nullable": false
+          },
+          "status": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "process_status": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "process_type": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "plan_quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_product_process_order_detail": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/ProductProcessOrderDetailMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "product_process_order_detail_id"
+        ],
+        "columns": {
+          "product_process_order_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "product_process_order_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "plan_quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_in_batch": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockInBatchMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_in_batch_id"
+        ],
+        "columns": {
+          "stock_in_batch_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "notice_order_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "notice_order_code": {
+            "type": "varchar(100)",
+            "nullable": false
+          },
+          "notice_order_type": {
+            "type": "int",
+            "nullable": false
+          },
+          "in_time": {
+            "type": "datetime",
+            "nullable": false
+          }
+        }
+      },
+      "oms_stock_in_batch_detail": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockInBatchDetailMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_in_batch_detail_id"
+        ],
+        "columns": {
+          "stock_in_batch_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_in_batch_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "batch_code": {
+            "type": "varchar(50)",
+            "nullable": true
+          },
+          "in_quantity": {
+            "type": "int",
+            "nullable": false
+          },
+          "in_substandard_quantity": {
+            "type": "int",
+            "nullable": false
+          },
+          "product_date": {
+            "type": "date",
+            "nullable": true
+          },
+          "expiry_date": {
+            "type": "date",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_out_batch": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockOutBatchMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_out_batch_id"
+        ],
+        "columns": {
+          "stock_out_batch_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "notice_order_id": {
+            "type": "bigint unsigned",
+            "nullable": true
+          },
+          "notice_order_code": {
+            "type": "varchar(100)",
+            "nullable": false
+          },
+          "notice_order_type": {
+            "type": "int",
+            "nullable": true
+          },
+          "out_time": {
+            "type": "datetime",
+            "nullable": false
+          }
+        }
+      },
+      "oms_stock_out_batch_detail": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockOutBatchDetailMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_out_batch_detail_id"
+        ],
+        "columns": {
+          "stock_out_batch_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_out_batch_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "batch_code": {
+            "type": "varchar(50)",
+            "nullable": true
+          },
+          "out_quantity": {
+            "type": "int",
+            "nullable": false
+          }
+        }
+      },
+      "oms_channel_stock_allot": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/ChannelStockAllotMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "channel_stock_allot_id"
+        ],
+        "columns": {
+          "channel_stock_allot_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "channel_stock_allot_code": {
+            "type": "varchar(25)",
+            "nullable": false
+          },
+          "status": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "in_channel_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "out_channel_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          }
+        }
+      },
+      "oms_channel_stock_allot_detail": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/ChannelStockAllotDetailMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "channel_stock_allot_detail_id"
+        ],
+        "columns": {
+          "channel_stock_allot_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "channel_stock_allot_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": true
+          },
+          "plan_quantity": {
+            "type": "int",
+            "nullable": false
+          },
+          "quantity": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_outer_change": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockOuterChangeMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_outer_change_id"
+        ],
+        "columns": {
+          "stock_outer_change_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_outer_change_code": {
+            "type": "varchar(25)",
+            "nullable": false
+          },
+          "source_order_code": {
+            "type": "varchar(100)",
+            "nullable": true
+          },
+          "source_biz_code": {
+            "type": "varchar(100)",
+            "nullable": true
+          },
+          "change_time": {
+            "type": "datetime",
+            "nullable": true
+          },
+          "stock_outer_change_type": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          }
+        }
+      },
+      "oms_stock_outer_change_detail": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockOuterChangeDetailMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_outer_change_detail_id"
+        ],
+        "columns": {
+          "stock_outer_change_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_outer_change_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "quantity": {
+            "type": "int",
+            "nullable": true
+          },
+          "owner_code": {
+            "type": "varchar(25)",
+            "nullable": true
+          },
+          "batch_code": {
+            "type": "varchar(128)",
+            "nullable": true
+          }
+        }
+      },
+      "oms_product_stock_sync_rule": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/ProductStockSyncRuleMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "product_sync_rule_id"
+        ],
+        "columns": {
+          "product_sync_rule_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "rule_name": {
+            "type": "varchar(50)",
+            "nullable": false
+          },
+          "status": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "sync_cond": {
+            "type": "tinyint",
+            "nullable": false
+          },
+          "begin_time": {
+            "type": "datetime",
+            "nullable": false
+          },
+          "end_time": {
+            "type": "datetime",
+            "nullable": true
+          }
+        }
+      },
+      "oms_product_stock_sync_rule_detail": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/ProductStockSyncRuleDetailMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "product_stock_sync_rule_detail_id"
+        ],
+        "columns": {
+          "product_stock_sync_rule_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "product_sync_rule_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": true
+          },
+          "max_salable_qty": {
+            "type": "int unsigned",
+            "nullable": false
+          },
+          "has_saled_qty": {
+            "type": "int",
+            "nullable": true
+          },
+          "is_enable": {
+            "type": "tinyint(1)",
+            "nullable": true
+          }
+        }
+      },
+      "oms_safety_stock": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/SafetyStockMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "safety_stock_id"
+        ],
+        "columns": {
+          "safety_stock_id": {
+            "type": "bigint",
+            "nullable": false
+          },
+          "warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "sku_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "alert_limit": {
+            "type": "int",
+            "nullable": true
+          },
+          "safety_limit": {
+            "type": "int",
+            "nullable": true
+          },
+          "is_enable": {
+            "type": "tinyint(1)",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_snapshot_order": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockSnapshotOrderMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_snapshot_id"
+        ],
+        "columns": {
+          "stock_snapshot_id": {
+            "type": "bigint",
+            "nullable": false
+          },
+          "stock_snapshot_key": {
+            "type": "varchar(100)",
+            "nullable": true
+          },
+          "stock_snapshot_name": {
+            "type": "varchar(100)",
+            "nullable": true
+          },
+          "stock_snapshot_time": {
+            "type": "varchar(50)",
+            "nullable": true
+          },
+          "warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "is_all": {
+            "type": "tinyint(1)",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_transit": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/StockTransitMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_transit_id"
+        ],
+        "columns": {
+          "stock_transit_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "arrival_date": {
+            "type": "date",
+            "nullable": false
+          },
+          "transit_quantity": {
+            "type": "int",
+            "nullable": false
+          }
+        }
+      },
+      "oms_channel_warehouse": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/base/ChannelWarehouseMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "channel_warehouse_id"
+        ],
+        "columns": {
+          "channel_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "channel_warehouse_code": {
+            "type": "varchar(50)",
+            "nullable": false
+          },
+          "channel_warehouse_name": {
+            "type": "varchar(50)",
+            "nullable": false
+          }
+        }
+      },
+      "oms_channel_stock": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/ChannelStockMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "channel_stock_id"
+        ],
+        "columns": {
+          "channel_stock_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "channel_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "quantity": {
+            "type": "int",
+            "nullable": false
+          },
+          "occupancy_quantity": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_channel_stock_occupancy": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/ChannelStockOccupancyMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "channel_stock_occupancy_id"
+        ],
+        "columns": {
+          "channel_stock_occupancy_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "channel_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "channel_stock_occupancy_type": {
+            "type": "tinyint unsigned",
+            "nullable": false
+          },
+          "order_code": {
+            "type": "varchar(25)",
+            "nullable": true
+          },
+          "main_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "quantity": {
+            "type": "int",
+            "nullable": false
+          }
+        }
+      },
+      "oms_channel_stock_record": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/stock/ChannelStockRecordMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "channel_stock_record_id"
+        ],
+        "columns": {
+          "channel_stock_record_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "channel_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "quantity": {
+            "type": "int",
+            "nullable": false
+          },
+          "occupancy_quantity": {
+            "type": "int",
+            "nullable": false
+          },
+          "order_code": {
+            "type": "varchar(30)",
+            "nullable": true
+          }
+        }
+      },
+      "oms_supplier_stock": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/purchase/SupplierStockMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "supplier_stock_id"
+        ],
+        "columns": {
+          "supplier_stock_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "distributor_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "distributor_code": {
+            "type": "varchar(25)",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_code": {
+            "type": "varchar(100)",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "int",
+            "nullable": false
+          }
+        }
+      },
+      "oms_inventory_allocation_strategy": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/base/InventoryAllocationStrategyMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "inventory_allocation_strategy_id"
+        ],
+        "columns": {
+          "inventory_allocation_strategy_id": {
+            "type": "bigint",
+            "nullable": false
+          },
+          "inventory_allocation_strategy_name": {
+            "type": "varchar(100)",
+            "nullable": false
+          },
+          "product_range_type": {
+            "type": "int",
+            "nullable": true
+          },
+          "is_enable": {
+            "type": "tinyint(1)",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_upload_strategy": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/base/StockUploadStrategyMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_upload_strategy_id"
+        ],
+        "columns": {
+          "stock_upload_strategy_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_upload_strategy_name": {
+            "type": "varchar(50)",
+            "nullable": false
+          },
+          "store_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "is_manual_upload": {
+            "type": "tinyint(1)",
+            "nullable": false
+          },
+          "is_auto_upload": {
+            "type": "tinyint(1)",
+            "nullable": false
+          },
+          "is_transit_upload": {
+            "type": "tinyint(1)",
+            "nullable": true
+          },
+          "is_upload_virtual_stock": {
+            "type": "tinyint(1)",
+            "nullable": true
+          }
+        }
+      },
+      "oms_stock_upload_warehouse": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/base/StockUploadWarehouseMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "stock_upload_strategy_warehouse_id"
+        ],
+        "columns": {
+          "stock_upload_strategy_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "stock_upload_strategy_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "ratio": {
+            "type": "int unsigned",
+            "nullable": true
+          },
+          "reserved_stock": {
+            "type": "int unsigned",
+            "nullable": true
+          }
+        }
+      },
+      "oms_inventory_allocation_in_warehouse": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/base/InventoryAllocationInWarehouseMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "inventory_allocation_in_warehouse_id"
+        ],
+        "columns": {
+          "inventory_allocation_in_warehouse_id": {
+            "type": "bigint",
+            "nullable": false
+          },
+          "inventory_allocation_strategy_id": {
+            "type": "bigint",
+            "nullable": false
+          },
+          "warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "level": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_inventory_allocation_out_warehouse": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/base/InventoryAllocationOutWarehouseMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "inventory_allocation_out_warehouse_id"
+        ],
+        "columns": {
+          "inventory_allocation_out_warehouse_id": {
+            "type": "bigint",
+            "nullable": false
+          },
+          "inventory_allocation_in_warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "inventory_allocation_strategy_id": {
+            "type": "bigint",
+            "nullable": false
+          },
+          "virtual_warehouse_id": {
+            "type": "bigint",
+            "nullable": true
+          },
+          "level": {
+            "type": "int",
+            "nullable": true
+          },
+          "reserved_quantity": {
+            "type": "int",
+            "nullable": true
+          }
+        }
+      },
+      "oms_inventory_allocation_strategy_product": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/base/InventoryAllocationStrategyProductMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "inventory_allocation_strategy_product_id"
+        ],
+        "columns": {
+          "inventory_allocation_strategy_product_id": {
+            "type": "bigint",
+            "nullable": false
+          },
+          "inventory_allocation_strategy_id": {
+            "type": "bigint",
+            "nullable": false
+          },
+          "product_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": true
+          },
+          "sku_code": {
+            "type": "varchar(100)",
+            "nullable": true
+          }
+        }
+      },
+      "oms_product_combination": {
+        "mapper": "oms-dao-impl/src/main/resources/mappers/product/ProductCombinationMapper.xml",
+        "schema": "oms3_sit_biz",
+        "primaryKey": [
+          "combination_detail_id"
+        ],
+        "columns": {
+          "combination_detail_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "combination_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "sku_id": {
+            "type": "bigint unsigned",
+            "nullable": false
+          },
+          "quantity": {
+            "type": "int",
+            "nullable": false
+          },
+          "is_main_sku": {
+            "type": "tinyint(1)",
+            "nullable": false
+          }
+        }
+      }
+    },
+    "coverageMatrix": "oms3-inventory-scenario-coverage.md",
+    "derivedViews": {
+      "combination_stock_view": "来自 /stock/query/combination 查询及页面派生列，SIT 接口回包待比对。",
+      "stock_sync_log": "来自 stock-sync-* 日志索引，SemaCore 日志查询接口和 SIT 日志数据验证待确认。"
+    }
+  }
+}
